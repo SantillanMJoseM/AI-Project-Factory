@@ -51,13 +51,34 @@
   de introducir shadcn/MUI/Radix, que exigirían Tailwind o reescribir el sistema
   visual actual para un solo diálogo. La vista ocupa `100dvh`, usa acciones
   sticky con `safe-area-inset-bottom` y descarga un PNG 1080×1350 generado con
-  Canvas nativo: sin dependencias nuevas ni cambios de backend.
+  Canvas nativo. Se usa Lucide React para iconografía; no se agrega backend.
 - **Legibilidad**: fondo cálido, alto contraste, fecha completa en palabras, hora
   y código grandes, una sola acción principal y botones de 54 px para personas
   mayores. La imagen replica la misma jerarquía y no incluye el teléfono.
 - **Actualización alternativa**: reclonar en `~/agenda-nueva`, copiar `.env` y
   `./data`, bajar el contenedor viejo y reemplazar el directorio. Se documenta
   para fallos de autenticación o árbol sucio; no requiere un script nuevo.
-- **Release**: tag `consultorios-v0.1.7`; publicación desde
+- **Seguridad de turnos**: código de 10 caracteres (≈50 bits) y consulta o
+  cancelación con últimos 4 dígitos del teléfono. La lectura pública devuelve
+  datos enmascarados y sin teléfono; el código viejo de 4 caracteres sigue
+  funcionando si se conoce el teléfono. Rate limit de lectura y escritura.
+- **Proxy y sesiones**: `TRUST_PROXY` explícito (`loopback` por defecto), Host
+  real para la allowlist, sesiones guardadas como SHA-256 y limpieza de vencidas.
+  Cabeceras de seguridad y CSP sin agregar `helmet`.
+- **Migraciones**: `PRAGMA user_version` con migraciones ordenadas y backup
+  previo con `VACUUM INTO`. La versión 4 agrega índices; la 5 agrega `branding`.
+- **Identidad institucional**: escalares en `meta` e imágenes como BLOB en
+  `branding`. Se evita una tabla de settings duplicada y el backup de SQLite
+  incluye todo. El ticket y la UI usan el nombre/colores reales.
+- **Diseño**: se mantiene el sistema propio de tokens y componentes; se agrega
+  Lucide React para iconografía. shadcn/MUI/Radix se descartan porque exigirían
+  Tailwind o una reescritura general.
+- **Versión y firma**: `VERSION` aporta la release y `GIT_COMMIT` el commit;
+  JSCompany aparece solo en el pie como desarrollador, nunca como institución.
+- **Actualizador seguro**: `update.sh` verifica raíz Git, remoto y cambios
+  locales; aborta sin tocar archivos si no es el clon independiente.
+- **Contenedor**: si se instala como root se usa UID/GID 1000 y se ajusta el
+  volumen; no se ejecuta la app como root.
+- **Release**: tag `consultorios-v0.2.0`; publicación desde
   `git subtree split --prefix=projects/agenda` para que el repositorio
   independiente no anide el `.git` del monorepo.

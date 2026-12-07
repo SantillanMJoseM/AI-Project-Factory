@@ -13,7 +13,18 @@ import {
 } from '../src/shared/logic'
 import type { AgendaException, AppointmentStatus, Block } from '../src/shared/types'
 import { BLOCKING_STATUSES } from '../src/shared/types'
-import { LoginLimiter, passwordProblem, verifyPassword, hashPassword } from './auth'
+import { LoginLimiter, passwordProblem, verifyPassword, hashPassword, hashToken } from './auth'
+import { validateCrud, ValidationError, type CrudPath } from './validation'
+import {
+  BrandError,
+  deleteBrandImage,
+  getBrand,
+  getBrandImage,
+  parseImageDataUrl,
+  setBrand,
+  setBrandImage,
+  type BrandImageKind,
+} from './branding'
 import {
   DEMO_ADMIN,
   type Db,
@@ -34,9 +45,56 @@ export interface AppOptions {
   timezone?: string
   distDir?: string
   today?: () => string
+  trustProxy?: string
+  version?: string
+  commit?: string
 }
 
 type Row = Record<string, any>
+
+function normalizePhone(value: string): string {
+  return value.replace(/\D/g, '')
+}
+
+function phoneMatches(stored: string, provided: string): boolean {
+  const a = normalizePhone(stored)
+  const b = normalizePhone(provided)
+  if (b.length < 4 || a.length < 4) return false
+  return a.slice(-4) === b.slice(-4)
+}
+
+function maskName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'Paciente'
+  if (parts.length === 1) return parts[0]
+  return `${parts[0]} ${parts[parts.length - 1].charAt(0)}.`
+}
+
+function publicAppointment(row: Row, fullName: boolean): Row {
+  return {
+    id: row.id,
+    code: row.code,
+    patientName: fullName ? row.patientName : maskName(row.patientName),
+    patientPhone: '',
+    professionalId: row.professionalId,
+    professionalName: row.professionalName,
+    categoryId: row.categoryId,
+    categoryName: row.categoryName,
+    serviceId: row.serviceId,
+    serviceName: row.serviceName,
+    locationId: row.locationId,
+    locationName: row.locationName,
+    roomId: row.roomId,
+    roomName: row.roomName,
+    date: row.date,
+    start: row.start,
+    duration: row.duration,
+    status: row.status,
+    notes: null,
+    checkedInAt: null,
+    attendedAt: null,
+  }
+}
 
 const STATUSES: AppointmentStatus[] = [
   'pendiente',
@@ -48,7 +106,12 @@ const STATUSES: AppointmentStatus[] = [
 ]
 
 function normalizeHost(value: string): string {
-  return value.trim().toLowerCase().replace(/:\d+$/, '')
+  const host = value.trim().toLowerCase()
+  if (host.startsWith('[')) {
+    const end = host.indexOf(']')
+    if (end !== -1) return host.slice(1, end)
+  }
+  return host.replace(/:\d+$/, '')
 }
 
 export function isAllowedHost(host: string, allowed: string[]): boolean {
@@ -79,6 +142,15 @@ function audit(
   ).run(actorUserId, action, entity, entityId, detail ? JSON.stringify(detail) : null, nowIso())
 }
 
+function isConstraintError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    String((error as { code?: unknown }).code).startsWith('SQLITE_CONSTRAINT')
+  )
+}
+
 const APPOINTMENT_SELECT = `
   SELECT a.id, a.code, a.patient_name AS patientName, a.patient_phone AS patientPhone,
          a.professional_id AS professionalId, p.name AS professionalName,
@@ -107,7 +179,7 @@ function appointmentById(db: Db, id: number): Row | undefined {
 function newCode(db: Db): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   for (;;) {
-    const raw = randomBytes(4)
+    const raw = randomBytes(10)
     let code = 'TUR-'
     for (const byte of raw) code += alphabet[byte % alphabet.length]
     const exists = db.prepare('SELECT 1 FROM appointments WHERE code = ?').get(code)
@@ -237,22 +309,44 @@ export function createApp(db: Db, options: AppOptions): express.Express {
   const today = options.today ?? (() => formatDateISO(new Date(), timezone))
   const loginLimiter = new LoginLimiter()
   const writeLimiter = new LoginLimiter(30, 10 * 60_000)
+  const readLimiter = new LoginLimiter(60, 10 * 60_000)
 
   const app = express()
-  app.set('trust proxy', true)
+  const brandDefaults = { name: vertical.name, info: vertical.tagline }
+  const trustProxy = (options.trustProxy ?? process.env.TRUST_PROXY ?? '').trim()
+  if (trustProxy && trustProxy !== 'true' && trustProxy !== 'false') {
+    app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy)
+  } else {
+    app.set('trust proxy', false)
+  }
   app.disable('x-powered-by')
-  app.use(express.json({ limit: '64kb' }))
+  app.use(express.json({ limit: '1mb' }))
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('X-Frame-Options', 'DENY')
+    res.setHeader('Referrer-Policy', 'same-origin')
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    )
+    if (req.secure) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+    }
+    next()
+  })
 
   app.use((req, res, next) => {
-    if (!isAllowedHost(req.hostname, options.allowedHosts)) {
+    const host = req.headers.host ?? ''
+    if (!isAllowedHost(host, options.allowedHosts)) {
       res.status(400).json({ error: 'Host no permitido' })
       return
     }
     const origin = req.headers.origin
     if (origin && req.method !== 'GET' && req.method !== 'HEAD') {
       try {
-        const host = new URL(origin).hostname
-        if (!isAllowedHost(host, options.allowedHosts) && normalizeHost(host) !== normalizeHost(req.hostname)) {
+        const originHost = new URL(origin).hostname
+        if (!isAllowedHost(originHost, options.allowedHosts) && normalizeHost(originHost) !== normalizeHost(host)) {
           res.status(403).json({ error: 'Origen no permitido' })
           return
         }
@@ -272,15 +366,16 @@ export function createApp(db: Db, options: AppOptions): express.Express {
   function currentUser(req: Request): Row | null {
     const token = cookieValue(req, SESSION_COOKIE)
     if (!token) return null
+    const tokenHash = hashToken(token)
     const session = db
       .prepare(
         `SELECT s.token, s.expires_at AS expiresAt, u.id, u.username, u.must_change AS mustChange
          FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?`,
       )
-      .get(token) as Row | undefined
+      .get(tokenHash) as Row | undefined
     if (!session) return null
     if (session.expiresAt < nowIso()) {
-      db.prepare('DELETE FROM sessions WHERE token = ?').run(token)
+      db.prepare('DELETE FROM sessions WHERE token = ?').run(tokenHash)
       return null
     }
     return session
@@ -310,6 +405,16 @@ export function createApp(db: Db, options: AppOptions): express.Express {
     next()
   }
 
+  function rateLimitReads(req: Request, res: Response, next: NextFunction): void {
+    const key = req.ip ?? 'unknown'
+    if (readLimiter.blocked(key)) {
+      res.status(429).json({ error: 'Demasiadas consultas, intente más tarde' })
+      return
+    }
+    readLimiter.fail(key)
+    next()
+  }
+
   // ---------- Configuración y catálogo público ----------
 
   app.get('/api/config', (_req, res) => {
@@ -318,7 +423,28 @@ export function createApp(db: Db, options: AppOptions): express.Express {
       demoMode: options.demoMode,
       demoCredentials: options.demoMode ? DEMO_ADMIN : null,
       timezone,
+      version: options.version || 'dev',
+      commit: options.commit || 'local',
+      brand: getBrand(db, brandDefaults),
     })
+  })
+
+  app.get('/api/public/branding/:kind', (req, res) => {
+    const kind = req.params.kind as BrandImageKind
+    if (kind !== 'logo' && kind !== 'watermark') {
+      res.status(404).json({ error: 'Imagen inexistente' })
+      return
+    }
+    const image = getBrandImage(db, kind)
+    if (!image) {
+      res.status(404).json({ error: 'Imagen inexistente' })
+      return
+    }
+    res
+      .set('Cache-Control', 'public, max-age=300')
+      .set('X-Content-Type-Options', 'nosniff')
+      .type(image.mime)
+      .send(image.data)
   })
 
   app.get('/api/public/categories', (_req, res) => {
@@ -428,19 +554,41 @@ export function createApp(db: Db, options: AppOptions): express.Express {
     res.status(201).json({ code: result.code, appointment: appointmentByCode(db, result.code) })
   })
 
-  app.get('/api/public/appointments/:code', (req, res) => {
+  app.get('/api/public/appointments/:code', rateLimitReads, (req, res) => {
     const appointment = appointmentByCode(db, req.params.code.toUpperCase())
     if (!appointment) {
       res.status(404).json({ error: 'Turno inexistente' })
       return
     }
-    res.json(appointment)
+    res.json(publicAppointment(appointment, false))
+  })
+
+  app.post('/api/public/appointments/lookup', rateLimitReads, (req, res) => {
+    const body = req.body ?? {}
+    const code = String(body.code ?? '').trim().toUpperCase()
+    const phone = String(body.phone ?? '')
+    if (!code || !phone) {
+      res.status(400).json({ error: 'Código y últimos 4 dígitos del teléfono son obligatorios' })
+      return
+    }
+    const appointment = appointmentByCode(db, code)
+    if (!appointment || !phoneMatches(appointment.patientPhone, phone)) {
+      res.status(404).json({ error: 'Turno inexistente o teléfono incorrecto' })
+      return
+    }
+    res.json(publicAppointment(appointment, true))
   })
 
   app.post('/api/public/appointments/:code/cancel', rateLimitWrites, (req, res) => {
+    const body = req.body ?? {}
+    const phone = String(body.phone ?? '')
+    if (!phone) {
+      res.status(400).json({ error: 'Ingresá los últimos 4 dígitos del teléfono' })
+      return
+    }
     const appointment = appointmentByCode(db, req.params.code.toUpperCase())
-    if (!appointment) {
-      res.status(404).json({ error: 'Turno inexistente' })
+    if (!appointment || !phoneMatches(appointment.patientPhone, phone)) {
+      res.status(404).json({ error: 'Turno inexistente o teléfono incorrecto' })
       return
     }
     if (!['pendiente', 'confirmada'].includes(appointment.status)) {
@@ -501,7 +649,7 @@ export function createApp(db: Db, options: AppOptions): express.Express {
     const token = randomBytes(32).toString('hex')
     const expiresAt = new Date(Date.now() + SESSION_HOURS * 3600_000).toISOString()
     db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
-      token,
+      hashToken(token),
       user.id,
       nowIso(),
       expiresAt,
@@ -521,7 +669,7 @@ export function createApp(db: Db, options: AppOptions): express.Express {
 
   app.post('/api/auth/logout', (req, res) => {
     const token = cookieValue(req, SESSION_COOKIE)
-    if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token)
+    if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(hashToken(token))
     res.clearCookie(SESSION_COOKIE, { path: '/' })
     res.json({ ok: true })
   })
@@ -555,7 +703,10 @@ export function createApp(db: Db, options: AppOptions): express.Express {
       user.id,
     )
     const token = cookieValue(req, SESSION_COOKIE)
-    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(user.id, token ?? '')
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(
+      user.id,
+      token ? hashToken(token) : '',
+    )
     audit(db, user.id, 'change_password', 'user', user.id)
     res.json({ ok: true })
   })
@@ -796,33 +947,104 @@ export function createApp(db: Db, options: AppOptions): express.Express {
     )
   })
 
+  app.get('/api/admin/branding', requireAdmin, (_req, res) => {
+    res.json(getBrand(db, brandDefaults))
+  })
+
+  app.put('/api/admin/branding', requireAdmin, (req, res) => {
+    const body = req.body ?? {}
+    const user = (req as Request & { user: Row }).user
+    try {
+      const brand = setBrand(
+        db,
+        {
+          name: String(body.name ?? ''),
+          info: String(body.info ?? ''),
+          primary: String(body.primary ?? ''),
+          secondary: String(body.secondary ?? ''),
+          watermarkOpacity: Number(body.watermarkOpacity ?? 0),
+        },
+        brandDefaults,
+      )
+      audit(db, user.id, 'update', 'branding', null, {
+        name: brand.name,
+        primary: brand.primary,
+        secondary: brand.secondary,
+      })
+      res.json(brand)
+    } catch (error) {
+      if (error instanceof BrandError) {
+        res.status(error.status).json({ error: error.message })
+        return
+      }
+      throw error
+    }
+  })
+
+  app.put('/api/admin/branding/:kind', requireAdmin, (req, res) => {
+    const kind = req.params.kind as BrandImageKind
+    if (kind !== 'logo' && kind !== 'watermark') {
+      res.status(404).json({ error: 'Tipo de imagen inexistente' })
+      return
+    }
+    const user = (req as Request & { user: Row }).user
+    try {
+      const image = parseImageDataUrl(String((req.body ?? {}).dataUrl ?? ''))
+      setBrandImage(db, kind, image)
+      audit(db, user.id, 'update', 'branding', null, {
+        image: kind,
+        mime: image.mime,
+        width: image.width,
+        height: image.height,
+      })
+      res.json(getBrand(db, brandDefaults))
+    } catch (error) {
+      if (error instanceof BrandError) {
+        res.status(error.status).json({ error: error.message })
+        return
+      }
+      throw error
+    }
+  })
+
+  app.delete('/api/admin/branding/:kind', requireAdmin, (req, res) => {
+    const kind = req.params.kind as BrandImageKind
+    if (kind !== 'logo' && kind !== 'watermark') {
+      res.status(404).json({ error: 'Tipo de imagen inexistente' })
+      return
+    }
+    const user = (req as Request & { user: Row }).user
+    if (!deleteBrandImage(db, kind)) {
+      res.status(404).json({ error: 'Imagen inexistente' })
+      return
+    }
+    audit(db, user.id, 'delete', 'branding', null, { image: kind })
+    res.json(getBrand(db, brandDefaults))
+  })
+
   // CRUD simple de configuración, con auditoría.
-  const cruds: Array<{ path: string; table: string; columns: Record<string, string>; required: string[] }> = [
+  const cruds: Array<{ path: CrudPath; table: string; columns: Record<string, string> }> = [
     {
       path: 'locations',
       table: 'locations',
       columns: { name: 'name', address: 'address', phone: 'phone' },
-      required: ['name', 'address'],
     },
-    { path: 'rooms', table: 'rooms', columns: { locationId: 'location_id', name: 'name' }, required: ['locationId', 'name'] },
-    { path: 'categories', table: 'categories', columns: { name: 'name', color: 'color' }, required: ['name'] },
+    { path: 'rooms', table: 'rooms', columns: { locationId: 'location_id', name: 'name' } },
+    { path: 'categories', table: 'categories', columns: { name: 'name', color: 'color' } },
     {
       path: 'professionals',
       table: 'professionals',
       columns: { name: 'name', categoryId: 'category_id', locationId: 'location_id' },
-      required: ['name', 'categoryId', 'locationId'],
     },
     {
       path: 'services',
       table: 'services',
       columns: { professionalId: 'professional_id', name: 'name', durationMin: 'duration_min' },
-      required: ['professionalId', 'name', 'durationMin'],
     },
     {
       path: 'schedules',
       table: 'schedules',
       columns: { professionalId: 'professional_id', weekday: 'weekday', start: 'start_time', end: 'end_time' },
-      required: ['professionalId', 'weekday', 'start', 'end'],
     },
     {
       path: 'exceptions',
@@ -834,7 +1056,6 @@ export function createApp(db: Db, options: AppOptions): express.Express {
         type: 'type',
         reason: 'reason',
       },
-      required: ['dateFrom', 'dateTo', 'type'],
     },
   ]
 
@@ -848,41 +1069,79 @@ export function createApp(db: Db, options: AppOptions): express.Express {
 
     app.post(`/api/admin/${crud.path}`, requireAdmin, (req, res) => {
       const body = req.body ?? {}
-      const missing = crud.required.filter((key) => body[key] === undefined || body[key] === '')
-      if (missing.length) {
-        res.status(400).json({ error: `Faltan campos: ${missing.join(', ')}` })
-        return
-      }
-      const entries = Object.entries(crud.columns).filter(([camel]) => body[camel] !== undefined)
-      const info = db
-        .prepare(
-          `INSERT INTO ${crud.table} (${entries.map(([, column]) => column).join(', ')}) VALUES (${entries.map(() => '?').join(', ')})`,
-        )
-        .run(...entries.map(([camel]) => body[camel]))
       const user = (req as Request & { user: Row }).user
-      audit(db, user.id, 'create', crud.table, Number(info.lastInsertRowid))
-      res.status(201).json({ id: Number(info.lastInsertRowid) })
+      try {
+        const values = validateCrud(db, crud.path, body)
+        const entries = Object.entries(crud.columns).filter(([camel]) => values[camel] !== undefined)
+        if (!entries.length) {
+          res.status(400).json({ error: 'Sin datos para guardar' })
+          return
+        }
+        const info = db
+          .prepare(
+            `INSERT INTO ${crud.table} (${entries.map(([, column]) => column).join(', ')}) VALUES (${entries.map(() => '?').join(', ')})`,
+          )
+          .run(...entries.map(([camel]) => values[camel]))
+        audit(db, user.id, 'create', crud.table, Number(info.lastInsertRowid))
+        res.status(201).json({ id: Number(info.lastInsertRowid) })
+      } catch (error) {
+        if (error instanceof ValidationError) {
+          res.status(error.status).json({ error: error.message })
+          return
+        }
+        if (isConstraintError(error)) {
+          res.status(409).json({ error: 'El registro entra en conflicto con datos existentes' })
+          return
+        }
+        throw error
+      }
     })
 
     app.patch(`/api/admin/${crud.path}/:id`, requireAdmin, (req, res) => {
-      const body = req.body ?? {}
-      const entries = Object.entries(crud.columns).filter(([camel]) => body[camel] !== undefined)
-      if (!entries.length) {
-        res.status(400).json({ error: 'Sin cambios' })
-        return
-      }
-      const info = db
-        .prepare(
-          `UPDATE ${crud.table} SET ${entries.map(([, column]) => `${column} = ?`).join(', ')} WHERE id = ?`,
-        )
-        .run(...entries.map(([camel]) => body[camel]), Number(req.params.id))
-      if (!info.changes) {
+      const id = Number(req.params.id)
+      const existing = db.prepare(`SELECT * FROM ${crud.table} WHERE id = ?`).get(id) as Row | undefined
+      if (!existing) {
         res.status(404).json({ error: 'Registro inexistente' })
         return
       }
+      const body = req.body ?? {}
+      const changed = Object.keys(crud.columns).some((camel) => body[camel] !== undefined)
+      if (!changed) {
+        res.status(400).json({ error: 'Sin cambios' })
+        return
+      }
+      const merged = Object.fromEntries(
+        Object.entries(crud.columns).map(([camel, column]) => [
+          camel,
+          body[camel] !== undefined ? body[camel] : existing[column],
+        ]),
+      )
       const user = (req as Request & { user: Row }).user
-      audit(db, user.id, 'update', crud.table, Number(req.params.id))
-      res.json({ ok: true })
+      try {
+        const values = validateCrud(db, crud.path, merged, id)
+        const entries = Object.entries(crud.columns).filter(([camel]) => values[camel] !== undefined)
+        const info = db
+          .prepare(
+            `UPDATE ${crud.table} SET ${entries.map(([, column]) => `${column} = ?`).join(', ')} WHERE id = ?`,
+          )
+          .run(...entries.map(([camel]) => values[camel]), id)
+        if (!info.changes) {
+          res.status(404).json({ error: 'Registro inexistente' })
+          return
+        }
+        audit(db, user.id, 'update', crud.table, id)
+        res.json({ ok: true })
+      } catch (error) {
+        if (error instanceof ValidationError) {
+          res.status(error.status).json({ error: error.message })
+          return
+        }
+        if (isConstraintError(error)) {
+          res.status(409).json({ error: 'El registro entra en conflicto con datos existentes' })
+          return
+        }
+        throw error
+      }
     })
 
     app.delete(`/api/admin/${crud.path}/:id`, requireAdmin, (req, res) => {
@@ -916,7 +1175,12 @@ export function createApp(db: Db, options: AppOptions): express.Express {
   })
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, demoMode: options.demoMode, date: today() })
+    try {
+      db.prepare('SELECT 1').get()
+      res.json({ ok: true, demoMode: options.demoMode, date: today() })
+    } catch {
+      res.status(503).json({ ok: false, demoMode: options.demoMode, date: today() })
+    }
   })
 
   // SPA: sirve el build si existe y devuelve index.html para rutas del cliente.

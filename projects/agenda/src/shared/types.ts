@@ -32,3 +32,14 @@ export interface SlotOccupant {
   duration: number
   status: AppointmentStatus
 }
+
+export interface Brand {
+  name: string
+  info: string
+  primary: string
+  secondary: string
+  watermarkOpacity: number
+  hasLogo: boolean
+  hasWatermark: boolean
+  updatedAt: string | null
+}

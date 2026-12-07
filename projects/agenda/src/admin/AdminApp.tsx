@@ -1,27 +1,47 @@
 import { useEffect, useState } from 'react'
+import {
+  CalendarDays,
+  ClipboardList,
+  ExternalLink,
+  LayoutDashboard,
+  LogOut,
+  Palette,
+  Settings,
+  ShieldCheck,
+  Users,
+} from 'lucide-react'
 import { api } from '../api'
 import type { AdminUser, Config } from '../types'
-import { Loading } from '../ui'
+import { BrandLogo, DevSignature, Loading } from '../ui'
 import { Agenda } from './Agenda'
 import { Appointments } from './Appointments'
 import { ChangePassword } from './ChangePassword'
 import { Dashboard } from './Dashboard'
+import { InstitutionalIdentity } from './InstitutionalIdentity'
 import { Login } from './Login'
-import { Settings } from './Settings'
+import { Settings as SettingsPanel } from './Settings'
 import { Audit, Waitlist } from './WaitlistAudit'
 
-type Tab = 'panel' | 'agenda' | 'turnos' | 'config' | 'espera' | 'auditoria'
+type Tab = 'panel' | 'agenda' | 'turnos' | 'config' | 'identidad' | 'espera' | 'auditoria' | 'seguridad'
 
-const TABS: Array<{ key: Tab; label: string }> = [
-  { key: 'panel', label: 'Panel' },
-  { key: 'agenda', label: 'Agenda' },
-  { key: 'turnos', label: 'Turnos' },
-  { key: 'config', label: 'Configuración' },
-  { key: 'espera', label: 'Lista de espera' },
-  { key: 'auditoria', label: 'Auditoría' },
+const TABS: Array<{ key: Tab; label: string; Icon: typeof LayoutDashboard }> = [
+  { key: 'panel', label: 'Panel', Icon: LayoutDashboard },
+  { key: 'agenda', label: 'Agenda', Icon: CalendarDays },
+  { key: 'turnos', label: 'Turnos', Icon: ClipboardList },
+  { key: 'config', label: 'Configuración', Icon: Settings },
+  { key: 'identidad', label: 'Identidad', Icon: Palette },
+  { key: 'espera', label: 'Lista de espera', Icon: Users },
+  { key: 'auditoria', label: 'Auditoría', Icon: ClipboardList },
+  { key: 'seguridad', label: 'Seguridad', Icon: ShieldCheck },
 ]
 
-export function AdminApp({ config }: { config: Config }) {
+export function AdminApp({
+  config,
+  onConfigChanged,
+}: {
+  config: Config
+  onConfigChanged: () => Promise<void>
+}) {
   const [user, setUser] = useState<AdminUser | null | undefined>(undefined)
   const [tab, setTab] = useState<Tab>('panel')
 
@@ -59,9 +79,9 @@ export function AdminApp({ config }: { config: Config }) {
     <div className="admin-shell">
       <aside className="sidebar">
         <a className="brand" href="#/">
-          <span className="brand-mark" aria-hidden="true">＋</span>
+          <BrandLogo brand={config.brand} />
           <span>
-            <strong>{config.vertical.name}</strong>
+            <strong>{config.brand.name}</strong>
             <small>Panel del consultorio</small>
           </span>
         </a>
@@ -74,14 +94,22 @@ export function AdminApp({ config }: { config: Config }) {
               aria-current={tab === item.key ? 'page' : undefined}
               onClick={() => setTab(item.key)}
             >
-              {item.label}
+              <item.Icon size={18} aria-hidden="true" />
+              <span>{item.label}</span>
             </button>
           ))}
         </nav>
         <div className="sidebar-footer">
           <p className="muted small">Sesión: {user.username}</p>
-          <a className="button ghost small" href="#/">Ver sitio público</a>
-          <button className="button ghost small" type="button" onClick={logout}>Cerrar sesión</button>
+          <a className="button ghost small" href="#/">
+            <ExternalLink size={16} aria-hidden="true" />
+            Ver sitio público
+          </a>
+          <button className="button ghost small" type="button" onClick={logout}>
+            <LogOut size={16} aria-hidden="true" />
+            Cerrar sesión
+          </button>
+          <DevSignature version={config.version} commit={config.commit} className="admin-signature" />
         </div>
       </aside>
 
@@ -89,10 +117,11 @@ export function AdminApp({ config }: { config: Config }) {
         {tab === 'panel' && <Dashboard timezone={config.timezone} />}
         {tab === 'agenda' && <Agenda timezone={config.timezone} />}
         {tab === 'turnos' && <Appointments timezone={config.timezone} />}
-        {tab === 'config' && <Settings />}
+        {tab === 'config' && <SettingsPanel />}
+        {tab === 'identidad' && <InstitutionalIdentity config={config} onSaved={onConfigChanged} />}
         {tab === 'espera' && <Waitlist />}
         {tab === 'auditoria' && <Audit />}
-        {tab === 'config' && <ChangePassword />}
+        {tab === 'seguridad' && <ChangePassword />}
       </main>
     </div>
   )

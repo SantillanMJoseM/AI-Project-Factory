@@ -8,22 +8,26 @@ Proyecto demostrativo de **JSCompany**. Usa datos ficticios, no contiene
 historial clínico y no envía mensajes ni recordatorios.
 
 - Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
-- Release: `consultorios-v0.1.7`.
+- Release: `consultorios-v0.2.0`.
 
 ## Qué incluye
 
 - Reserva pública por especialidad → profesional → práctica → fecha → horario.
-- Código de turno (`TUR-XXXX`) para consultar y cancelar sin registrarse.
+- Código de turno de 10 caracteres para consultar y cancelar sin registrarse.
+- Consulta protegida con código + últimos 4 dígitos del teléfono.
 - Consulta de turno a pantalla completa, optimizada para móvil y personas
-  mayores, con descarga del turno como imagen PNG de 1080×1350 para guardar o
-  mostrar en la recepción.
+  mayores, con descarga del turno como imagen PNG de 1080×1350.
+- Identidad institucional configurable: nombre, logotipo, marca de agua,
+  opacidad, color principal, color secundario e información complementaria.
+- Firma discreta de JSCompany en el pie, con versión y commit dinámicos.
 - Lista de espera cuando no hay disponibilidad.
 - Panel administrador con login, dashboard, agenda diaria por profesional,
-  turnos, configuración, lista de espera y auditoría.
+  turnos, configuración, identidad, lista de espera, auditoría y seguridad.
 - Estados: pendiente, confirmada, en sala, atendida, ausente y cancelada.
 - Sedes, consultorios, especialidades, profesionales, prácticas, horarios y
   excepciones (feriados/licencias).
 - Validación de superposiciones, horario de atención y coherencia estado/fecha.
+- Migraciones versionadas con backup previo y recuperación.
 - Reinicio diario automático en modo demo (zona `America/Argentina/Cordoba`).
 - Un contenedor Docker + volumen `./data` con SQLite.
 
@@ -34,18 +38,21 @@ cookie httpOnly · scrypt para contraseñas.
 
 ## Diseño y accesibilidad
 
-- No se agrega una biblioteca de componentes (shadcn/MUI/Radix): el proyecto ya
-  tiene tokens, botones, tarjetas y modal propios, y mezclarlos obligaría a
-  reescribir estilos o duplicar el sistema. La descarga de imagen usa Canvas
-  nativo, sin dependencias nuevas.
-- La vista del turno usa fondo cálido (`#f4f2ec`), tarjetas claras y un único
-  acento teal. Busca alto contraste sin brillo agresivo, para reducir cansancio
-  visual.
-- Jerarquía para lectura rápida: fecha completa en palabras, hora y código muy
-  grandes, una sola acción principal ("Descargar imagen del turno") y botones de
-  54 px.
-- La imagen descargada replica la misma paleta y jerarquía en un PNG de
-  1080×1350, con textos de 26 a 150 px y sin datos de contacto.
+- Se mantiene el sistema propio de componentes y tokens (botones, tarjetas,
+  campos, tablas, modal). No se incorpora shadcn/MUI/Radix porque exigirían
+  Tailwind o una reescritura completa para un conjunto acotado de pantallas.
+- Se agregó **Lucide React** para iconografía consistente y liviana. Es la única
+  dependencia nueva y se usa en navegación, acciones y estados.
+- La paleta base es neutral; el color principal y el secundario se aplican en
+  tiempo de ejecución desde la identidad institucional. El sistema calcula
+  variantes oscuras y suaves y valida contraste mínimo con blanco.
+- Tokens centralizados de color, tipografía, espaciado, radios, sombras y
+  estados. La documentación está en `06_SISTEMA_DISENO.md`.
+- Accesibilidad: foco visible, modal con trampa y restauración de foco, botones
+  de al menos 44 px, etiquetas asociadas, contraste validado y `prefers-reduced-motion`.
+- La vista del turno usa un fondo cálido, tarjetas claras y la jerarquía de la
+  institución. La imagen descargada replica la misma identidad en un PNG de
+  1080×1350, sin teléfono y sin la firma de JSCompany como institución.
 
 ## Instalación
 
@@ -71,7 +78,7 @@ gh auth login                 # device code en https://github.com/login/device
 gh auth setup-git             # credencial para los git fetch posteriores
 gh repo clone SantillanMJoseM/agenda ~/agenda
 cd ~/agenda
-git checkout consultorios-v0.1.7
+git checkout consultorios-v0.2.0
 ./install.sh demo
 ```
 
@@ -146,7 +153,7 @@ docker compose logs --tail=100 agenda
 Para volver a un release anterior:
 
 ```bash
-git checkout -f consultorios-v0.1.6
+git checkout -f consultorios-v0.1.7
 ./install.sh demo
 ```
 
@@ -173,7 +180,7 @@ cd ~/agenda
 cd ~
 gh repo clone SantillanMJoseM/agenda agenda-nueva
 cd agenda-nueva
-git checkout consultorios-v0.1.7
+git checkout consultorios-v0.2.0
 ```
 
 3. Copiá la configuración y los datos:
@@ -295,11 +302,48 @@ No se puede cambiar de modo sobre una base existente. Para pasar de demo a real
 | `PUBLIC_DOMAIN` | Dominio elegido en la instalación (se conserva al actualizar) |
 | `ADMIN_TOKEN` | Token para `POST /api/demo/reset` (header `x-admin-token`) |
 | `TZ_NAME` | Zona horaria, por defecto `America/Argentina/Cordoba` |
-| `APP_UID` / `APP_GID` | UID/GID con el que corre el contenedor |
+| `TRUST_PROXY` | Proxy de confianza: `loopback` por defecto; usar la IP del proxy si no es local |
+| `APP_VERSION` | Versión de release escrita por `install.sh` desde `VERSION` |
+| `GIT_COMMIT` | Commit corto tomado por `install.sh` desde Git |
+| `APP_UID` / `APP_GID` | UID/GID con el que corre el contenedor; si se instala como root se usa 1000 |
 
 Si la demo se publica con Cloudflare Tunnel desde otra máquina, el túnel debe
 apuntar a `http://<host>:<HOST_PORT>` y `ALLOWED_HOSTS` debe incluir el dominio.
 El contenedor escucha en `0.0.0.0`.
+
+## Identidad institucional
+
+En el panel, pestaña **Identidad**, se configura sin recompilar:
+
+- Nombre del sanatorio o consultorio.
+- Información complementaria (dirección, teléfono, horarios o mensaje breve).
+- Logotipo PNG/JPEG (máximo 512 KB, entre 16 y 2000 px por lado).
+- Marca de agua PNG/JPEG con opacidad de 0 a 100 %.
+- Color principal y color secundario, validados por contraste con blanco.
+
+La vista previa se actualiza antes de guardar. Los cambios se aplican al sitio
+público, al ticket, al login y al panel. La marca de agua queda detrás del
+contenido, no reemplaza el fondo de los formularios.
+
+La configuración escalar se guarda en `meta`; las imágenes se guardan como BLOB
+en la tabla `branding`. Ambas forman parte de `data/agenda.db` y de los backups.
+
+Ejemplos:
+
+| Institución | Nombre | Color principal | Color secundario |
+|---|---|---|---|
+| Consultorio | Consultorios San Martín | `#0e7490` | `#a6532f` |
+| Sanatorio | Sanatorio del Norte | `#7c3aed` | `#b45309` |
+
+JSCompany no aparece como marca principal, en el encabezado ni en el ticket.
+Solo se muestra en el pie como desarrollador tecnológico, con la versión y el
+commit dinámicos:
+
+```text
+Desarrollado por JSCompany | v0.2.0 | Commit abc1234
+```
+
+Si el commit no está disponible, se muestra una indicación neutral.
 
 ## Desarrollo local
 
@@ -324,22 +368,27 @@ genera una contraseña temporal en consola si no existe administrador.
 ## Pruebas
 
 ```bash
-npm test        # 63 tests: lógica, imagen del turno, seed, auth y API
+npm test        # 81 tests: lógica, seguridad, identidad, migraciones y API
 npm run build   # typecheck + build de producción
 ```
 
 ## Estructura
 
 ```
-src/shared/          lógica y tipos compartidos (fechas, solapas, slots)
+src/shared/          lógica, tipos y color compartidos
 src/public/          sitio público de reserva
-src/admin/           panel administrador
+src/admin/           panel administrador, incluida Identidad institucional
+src/branding.ts      aplicación de la paleta y URLs de imágenes
+src/ticket-image.ts  comprobante PNG con identidad del establecimiento
 server/app.ts        API Express
-server/db.ts         esquema SQLite, seed y reset diario
-server/auth.ts       scrypt, política y rate limit
+server/db.ts         esquema, migraciones, seed y reset diario
+server/auth.ts       scrypt, hash de sesión, política y rate limit
+server/validation.ts validación del CRUD administrativo
+server/branding.ts   identidad, imágenes y validación de logos
 server/verticals/    configuración y datos del vertical consultorios
 install.sh           instalador, backup, recuperación y desinstalación
-update.sh            trae main y reinstala
+update.sh            actualiza el clon independiente de agenda
+VERSION              versión de release usada por el pie y la imagen
 ```
 
 La lógica de agenda y el esquema son compartidos; cada vertical aporta su
@@ -351,22 +400,34 @@ configuración y seed en `server/verticals/`. La próxima vertical prevista es
 - `GET /api/config`, `/api/public/categories|locations|professionals|services`
 - `GET /api/public/availability?professionalId=&serviceId=&date=`
 - `POST /api/public/appointments` → devuelve `code`
-- `GET /api/public/appointments/:code`, `POST .../:code/cancel`
+- `GET /api/public/appointments/:code` → vista enmascarada, sin teléfono
+- `POST /api/public/appointments/lookup` → código + últimos 4 dígitos
+- `POST /api/public/appointments/:code/cancel` → código + últimos 4 dígitos
 - `POST /api/public/waitlist`
+- `GET /api/public/branding/:kind` → logotipo o marca de agua
 - `POST /api/auth/login|logout|change-password`, `GET /api/auth/me`
-- `GET /api/admin/dashboard|appointments|waitlist|audit`
+- `GET /api/admin/dashboard|appointments|waitlist|audit|branding`
+- `PUT /api/admin/branding`, `PUT|DELETE /api/admin/branding/:kind`
 - CRUD en `/api/admin/{locations,rooms,categories,professionals,services,schedules,exceptions}`
 - `PATCH /api/admin/appointments/:id`
 - `GET /api/health`
 
 ## Seguridad y límites conocidos
 
-- Sin historial clínico, diagnósticos ni datos reales de pacientes.
-- El código del turno funciona como credencial: quien lo conoce puede ver y
-  cancelar ese turno. Es suficiente para el MVP, no para datos sensibles.
-- Rate limit en memoria para login y escrituras públicas; se reinicia con el
-  proceso.
+- En modo demo los datos son ficticios. En modo real se guardan nombre y
+  teléfono del paciente; no hay historial clínico ni diagnósticos.
+- El código de turno tiene 10 caracteres aleatorios (≈50 bits) y la consulta o
+  cancelación requiere además los últimos 4 dígitos del teléfono.
+- La lectura pública tiene rate limit; también las escrituras y el login.
+- `TRUST_PROXY` es explícito (`loopback` por defecto); la allowlist usa el
+  header `Host` real y no confía en `X-Forwarded-Host` de cualquier cliente.
+- Sesiones guardadas como hash SHA-256; las vencidas se limpian al abrir la base.
+- Cabeceras `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+  `Permissions-Policy` y CSP con `frame-ancestors 'none'`.
+- Migraciones versionadas con backup previo en `data/backups/`.
 - Cookies `httpOnly` + `SameSite=Lax`; HTTPS queda a cargo del proxy/túnel.
+- `update.sh` solo funciona en el clon independiente de agenda; aborta si
+  detecta un monorepo, un remoto distinto o cambios locales versionados.
 - No hay envío de email/SMS/WhatsApp, cobros ni cuentas de pacientes.
 - El rol de profesional y la multi-sede avanzada están fuera de este release.
 

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, api } from '../api'
 import type { AdminUser, Config } from '../types'
-import { ErrorBox, Field } from '../ui'
+import { BrandLogo, DevSignature, ErrorBox, Field } from '../ui'
 
 export function Login({ config, onLogin }: { config: Config; onLogin: (user: AdminUser) => void }) {
   const [username, setUsername] = useState('')
@@ -27,9 +27,9 @@ export function Login({ config, onLogin }: { config: Config; onLogin: (user: Adm
     <div className="login-page">
       <div className="card login-card">
         <a className="brand" href="#/">
-          <span className="brand-mark" aria-hidden="true">＋</span>
+          <BrandLogo brand={config.brand} />
           <span>
-            <strong>{config.vertical.name}</strong>
+            <strong>{config.brand.name}</strong>
             <small>Panel del consultorio</small>
           </span>
         </a>
@@ -77,6 +77,7 @@ export function Login({ config, onLogin }: { config: Config; onLogin: (user: Adm
         )}
 
         <a className="muted small" href="#/">← Volver al sitio público</a>
+        <DevSignature version={config.version} commit={config.commit} className="login-signature" />
       </div>
     </div>
   )

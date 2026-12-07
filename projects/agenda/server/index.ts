@@ -29,11 +29,15 @@ const app = createApp(db, {
   adminToken: process.env.ADMIN_TOKEN,
   timezone,
   distDir: 'dist',
+  trustProxy: process.env.TRUST_PROXY,
+  version: process.env.APP_VERSION,
+  commit: process.env.GIT_COMMIT,
 })
 
 const port = Number(process.env.PORT || 8080)
 app.listen(port, '0.0.0.0', () => {
   console.log(`[agenda] escuchando en http://0.0.0.0:${port} (${demoMode ? 'demo' : 'real'})`)
+  console.log(`[agenda] versión: ${process.env.APP_VERSION || 'dev'} · commit: ${process.env.GIT_COMMIT || 'local'}`)
   console.log(`[agenda] hosts permitidos: ${allowedHosts.join(', ') || 'todos'}`)
 })
 

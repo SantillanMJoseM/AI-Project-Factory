@@ -1,5 +1,6 @@
 import type { AgendaException, AppointmentStatus, Block } from '../../src/shared/types'
 import { addDaysISO, weekdayISO } from '../../src/shared/logic'
+import { randomBytes } from 'node:crypto'
 
 /**
  * Vertical consultorios: terminología, catálogo y datos sintéticos.
@@ -281,7 +282,7 @@ export function buildDemoData(todayISO: string): DemoData {
     const service = services.find((s) => s.id === plan.serviceId)!
     return {
       id: index + 1,
-      code: `TUR-${String(index + 1).padStart(4, '0')}`,
+      code: `TUR-${randomBytes(5).toString('hex').toUpperCase()}`,
       patientName: `Paciente Demo ${String(index + 1).padStart(2, '0')}`,
       patientPhone: `555-01${String(index + 1).padStart(2, '0')}`,
       professionalId: plan.professionalId,

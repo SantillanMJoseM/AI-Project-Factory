@@ -1,12 +1,13 @@
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { buildDemoData } from './verticals/consultorios'
 import { hashPassword } from './auth'
 import type { AppointmentStatus } from '../src/shared/types'
 
 export const DEMO_ADMIN = { username: 'admin', password: 'Demo1234!' }
+export const SCHEMA_VERSION = 5
 
 export type Db = Database.Database
 
@@ -138,12 +139,87 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 `
 
+interface Migration {
+  version: number
+  name: string
+  up: (db: Db) => void
+}
+
+const MIGRATIONS: Migration[] = [
+  {
+    version: 4,
+    name: 'índices de consulta y sesiones',
+    up: (db) => {
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_appointments_status ON appointments(status);
+        CREATE INDEX IF NOT EXISTS idx_waitlist_date ON waitlist(desired_date);
+        CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+      `)
+    },
+  },
+  {
+    version: 5,
+    name: 'imágenes institucionales',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS branding (
+          key TEXT PRIMARY KEY CHECK (key IN ('logo', 'watermark')),
+          mime TEXT NOT NULL,
+          data BLOB NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `)
+    },
+  },
+]
+
+function hasSchema(db: Db): boolean {
+  return Boolean(
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").get(),
+  )
+}
+
+function backupBeforeMigration(db: Db, path: string): string | null {
+  if (path === ':memory:') return null
+  const dir = join(dirname(path), 'backups')
+  mkdirSync(dir, { recursive: true })
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const target = join(dir, `agenda-pre-migration-${stamp}.db`)
+  db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`)
+  return target
+}
+
+function migrate(db: Db, path: string, fromVersion: number, hadSchema: boolean): void {
+  const pending = MIGRATIONS.filter((migration) => migration.version > fromVersion)
+  if (pending.length === 0) return
+  if (hadSchema) {
+    const backup = backupBeforeMigration(db, path)
+    if (backup) console.log(`[agenda] backup previo a migración: ${backup}`)
+  }
+  for (const migration of pending) {
+    db.transaction(() => {
+      migration.up(db)
+      db.pragma(`user_version = ${migration.version}`)
+      setMeta(db, 'schema_version', String(migration.version))
+    })()
+  }
+}
+
 export function openDb(path = process.env.DB_PATH || 'data/agenda.db'): Db {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   const db = new Database(path)
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
+  const hadSchema = hasSchema(db)
   db.exec(SCHEMA)
+  const current = Number(db.pragma('user_version', { simple: true })) || 0
+  const fromVersion = current === 0 ? 3 : current
+  if (current === 0) {
+    db.pragma('user_version = 3')
+    setMeta(db, 'schema_version', '3')
+  }
+  migrate(db, path, fromVersion, hadSchema)
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(nowIso())
   return db
 }
 
@@ -279,7 +355,7 @@ export function seedDemo(db: Db, todayISO: string): void {
       wait.run(row.patientName, row.patientPhone, row.professionalId, row.desiredDate, nowIso())
     }
 
-    setMeta(db, 'schema_version', '3')
+    setMeta(db, 'schema_version', String(SCHEMA_VERSION))
     setMeta(db, 'last_demo_reset', todayISO)
   })
   insert()

@@ -1,50 +1,50 @@
 # Estado — Agenda Consultorios
 
-- Estado: release `consultorios-v0.1.7` publicada como repositorio privado:
-  https://github.com/SantillanMJoseM/agenda
+- Estado: release `consultorios-v0.2.0` preparada en el monorepo; pendiente de
+  publicar y desplegar.
 - Destino de despliegue: Debian 13 (Trixie) con systemd.
-- Stack: React + Vite + TypeScript, Express, better-sqlite3, un contenedor.
-- Datos: SQLite en `./data`, solo ficticios.
-- Mensajería e integraciones: desactivadas.
+- Stack: React + Vite + TypeScript, Express, better-sqlite3, Lucide React, un
+  contenedor.
+- Datos: SQLite en `./data`; demo ficticia, modo real con nombre y teléfono.
+- Mensajería e integraciones: desactivadas por alcance.
 - Demo pública en `agenda.jscompany.com.ar`: pendiente de desplegar.
 
 ## Verificado
 
-- 63 tests pasan (`npm test`): lógica compartida, imagen del turno, seed, auth y
-  API.
+- 81 tests pasan (`npm test`): lógica, imagen, seed, auth, seguridad, CRUD,
+  migraciones, branding y API.
 - `npm run build` pasa (typecheck + Vite).
-- Turno a pantalla completa con descarga PNG: el lienzo 1080×1350 se renderizó
-  con Canvas de Node y se revisaron casos normales y textos largos sin
-  desbordes. La verificación en navegador real queda pendiente por bibliotecas
-  del sistema faltantes en este host.
-- Servidor manual en modo demo y real: healthcheck, login, cambio obligatorio y
-  consumo del archivo de contraseña inicial verificados con `curl`.
-- Backup SQLite probado sobre una base sembrada.
-- Instalador probado con un Docker simulado: modos demo/real, elección de
-  puerto, `.env`, backup, reset-admin y uninstall --purge.
-- Instalador probado además con Docker ausente, Docker 19.03 y Compose
-  compatible: instala lo faltante, no toca versiones compatibles y actualiza
-  solo ante conflicto.
-- URLs de descarga de Docker y Compose verificadas (HTTP 200).
-- Debian 13: paquetes `git` y `gh` disponibles en el repositorio oficial y
-  Docker publica el repositorio `trixie`; `update.sh` probado con tags
-  simulados y con un commit posterior al último tag: siempre despliega el tip
-  de `main`.
-- Acceso por red local: el instalador detecta las IPv4 del host, las agrega a
-  `ALLOWED_HOSTS` y las muestra al final. Probado con Docker simulado, incluido
-  el cambio de IP entre instalaciones.
-- Dominio: se pregunta al instalar (default `agenda.jscompany.com.ar`) y al
-  actualizar se ofrece mantenerlo o cambiarlo; probado con TTY simulado.
-- Reclonado sobre una instalación existente: probado con Docker simulado;
-  conserva `.env`, modo, puerto, dominio y `./data`.
+- `npm audit --omit=dev` reporta 0 vulnerabilidades.
+- Código de turno de 10 caracteres; consulta y cancelación con últimos 4 dígitos
+  del teléfono; vista pública enmascarada y sin teléfono.
+- Rate limit de lectura y escritura; `trust proxy` explícito; Host real;
+  sesiones hasheadas; cabeceras de seguridad y CSP.
+- Migraciones versionadas (4 y 5) con backup previo; probado sobre una base
+  existente y una nueva.
+- CRUD admin validado: horarios, duraciones, relaciones y solapamientos;
+  errores 400/409 en lugar de 500.
+- Identidad institucional persistente: nombre, info, logo, marca de agua,
+  opacidad, color principal y secundario; probado por API y render PNG.
+- Ticket PNG con identidad del establecimiento y sin “Datos ficticios” en modo
+  real; JSCompany solo en el pie con versión y commit.
+- `update.sh` aborta en monorepo, remoto incorrecto o cambios locales
+  versionados; probado con repositorios simulados.
+- Instalador con `TRUST_PROXY`, `APP_VERSION`, `GIT_COMMIT` y UID no root si se
+  ejecuta como root; probado con Docker simulado.
+- Acceso por red local, dominio, reclonado y backup conservan la configuración.
+- Servidor manual demo/real, healthcheck, login y cambio obligatorio verificados
+  con `curl`.
 
 ## Pendiente / bloqueado
 
+- Verificación visual en navegador real: este host no tiene las bibliotecas del
+  sistema para Chromium. El CSS y el PNG se validaron por build y render.
 - Verificación real con Docker en el servidor: el usuario la ejecutará allí
-  porque este host no tiene acceso al daemon.
+  porque este host no tiene daemon.
 - Publicar la demo en `agenda.jscompany.com.ar` (requiere túnel/proxy).
 - Decidir si el repositorio pasa a público cuando la demo se publique.
-- Definir el método de reinicio diario definitivo si la demo pública crece.
+- Integraciones Mercado Pago, Chatwoot, WAHA/WhatsApp y mensajería: fuera de
+  alcance hasta una fase nueva.
 
 ## Próximo paso
 
@@ -55,7 +55,15 @@ cd ~/agenda
 ./update.sh
 ```
 
-Si es la primera instalación, clonar el tag `consultorios-v0.1.7` y ejecutar
+Si es la primera instalación, clonar el tag `consultorios-v0.2.0` y ejecutar
 `./install.sh demo` (pregunta dominio y detecta la IP local).
 
-Verificar reserva pública, código de turno, login admin, agenda y healthcheck.
+Verificar reserva, consulta con teléfono, identidad institucional, ticket PNG y
+healthcheck.
+
+Documentación de esta fase:
+
+- `04_IMPLEMENTACION_SEGURIDAD.md`
+- `05_IDENTIDAD_INSTITUCIONAL.md`
+- `06_SISTEMA_DISENO.md`
+- `07_RESULTADOS_QA.md`

@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
+import { request as httpRequest } from 'node:http'
 import { createApp, isAllowedHost } from './app'
+import { hashToken } from './auth'
 import { ensureAdmin, maybeResetDemo, openDb, setMeta, type Db } from './db'
 import { seedDemo } from './db'
 
 const TODAY = '2026-12-07'
+const PNG_16 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAAAAuSURBVDiNY+QrmfCfgQLARInmwWEAC7rAx+58vBr4SydS1wWjBgwGAxhH8wIDAIexB0PhWFJnAAAAAElFTkSuQmCC'
 
 let db: Db
 let server: Server
@@ -65,6 +69,18 @@ async function login(password = 'Demo1234!') {
   return { response, cookie }
 }
 
+async function adminRequest(method: string, path: string, body?: unknown) {
+  const { cookie } = await login()
+  return fetch(`${base}${path}`, {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      cookie,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+}
+
 describe('public booking', () => {
   it('lists free slots and excludes seeded appointments', async () => {
     const { status, body } = await availability(1, 1, '2026-12-08')
@@ -79,14 +95,40 @@ describe('public booking', () => {
     const first = await book({ start })
     expect(first.status).toBe(201)
     const created = (await first.json()) as any
-    expect(created.code).toMatch(/^TUR-/)
+    expect(created.code).toMatch(/^TUR-[A-Z2-9]{10}$/)
 
     const duplicate = await book({ start })
     expect(duplicate.status).toBe(409)
 
-    const lookup = await fetch(`${base}/api/public/appointments/${created.code}`)
+    const masked = await fetch(`${base}/api/public/appointments/${created.code}`)
+    expect(masked.status).toBe(200)
+    const maskedBody = (await masked.json()) as any
+    expect(maskedBody.patientName).toBe('Paciente P.')
+    expect(maskedBody.patientPhone).toBe('')
+
+    const lookup = await fetch(`${base}/api/public/appointments/lookup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: created.code, phone: '9999' }),
+    })
     expect(lookup.status).toBe(200)
     expect(((await lookup.json()) as any).patientName).toBe('Paciente Prueba')
+  })
+
+  it('does not reveal a turno with a wrong phone suffix', async () => {
+    const created = (await (await book({ start: '10:00' })).json()) as any
+    const wrong = await fetch(`${base}/api/public/appointments/lookup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: created.code, phone: '0000' }),
+    })
+    expect(wrong.status).toBe(404)
+    const cancel = await fetch(`${base}/api/public/appointments/${created.code}/cancel`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone: '0000' }),
+    })
+    expect(cancel.status).toBe(404)
   })
 
   it('cancels a booking and frees the slot', async () => {
@@ -95,6 +137,8 @@ describe('public booking', () => {
     const created = (await (await book({ start })).json()) as any
     const cancelled = await fetch(`${base}/api/public/appointments/${created.code}/cancel`, {
       method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone: '9999' }),
     })
     expect(cancelled.status).toBe(200)
     const after = await availability(1, 1, '2026-12-08')
@@ -117,6 +161,10 @@ describe('admin auth', () => {
     const { response, cookie } = await login()
     expect(response.status).toBe(200)
     expect(cookie).toContain('agenda_session=')
+    const raw = cookie.split('=')[1]
+    const stored = db.prepare('SELECT token FROM sessions').get() as { token: string }
+    expect(stored.token).toBe(hashToken(raw))
+    expect(stored.token).not.toBe(raw)
     const dashboard = await fetch(`${base}/api/admin/dashboard`, { headers: { cookie } })
     expect(dashboard.status).toBe(200)
     const body = (await dashboard.json()) as any
@@ -165,6 +213,30 @@ describe('config', () => {
     const response = await fetch(`${base}/api/config`)
     const body = (await response.json()) as any
     expect(body.demoCredentials).toBeNull()
+    expect(body.version).toBe('dev')
+    expect(body.commit).toBe('local')
+    expect(body.brand.name).toBe('Agenda Consultorios')
+  })
+
+  it('exposes the release, commit and brand supplied by the app', async () => {
+    const versionApp = createApp(db, {
+      demoMode: false,
+      allowedHosts: [],
+      timezone: 'America/Argentina/Cordoba',
+      today: () => TODAY,
+      version: '0.2.0',
+      commit: 'abc1234',
+    })
+    const versionServer = versionApp.listen(0, '127.0.0.1')
+    await new Promise<void>((resolve) => versionServer.once('listening', resolve))
+    try {
+      const port = (versionServer.address() as AddressInfo).port
+      const body = (await (await fetch(`http://127.0.0.1:${port}/api/config`)).json()) as any
+      expect(body.version).toBe('0.2.0')
+      expect(body.commit).toBe('abc1234')
+    } finally {
+      await new Promise<void>((resolve) => versionServer.close(() => resolve()))
+    }
   })
 
   it('shows demo credentials only in demo mode', async () => {
@@ -193,5 +265,180 @@ describe('host allowlist', () => {
     expect(isAllowedHost('agenda.jscompany.com.ar:443', ['agenda.jscompany.com.ar'])).toBe(true)
     expect(isAllowedHost('evil.example', ['agenda.jscompany.com.ar'])).toBe(false)
     expect(isAllowedHost('anything', [])).toBe(true)
+  })
+
+  it('uses the raw Host header, not X-Forwarded-Host', async () => {
+    const app = createApp(db, {
+      demoMode: false,
+      allowedHosts: ['agenda.jscompany.com.ar'],
+      timezone: 'America/Argentina/Cordoba',
+      today: () => TODAY,
+      trustProxy: 'false',
+    })
+    const server = app.listen(0, '127.0.0.1')
+    await new Promise<void>((resolve) => server.once('listening', resolve))
+    const port = (server.address() as AddressInfo).port
+    const status = (headers: Record<string, string>) =>
+      new Promise<number>((resolve, reject) => {
+        const req = httpRequest(
+          { host: '127.0.0.1', port, path: '/api/config', headers },
+          (res) => {
+            res.resume()
+            resolve(res.statusCode ?? 0)
+          },
+        )
+        req.on('error', reject)
+        req.end()
+      })
+    try {
+      expect(await status({ host: 'evil.example', 'x-forwarded-host': 'agenda.jscompany.com.ar' })).toBe(400)
+      expect(await status({ host: 'agenda.jscompany.com.ar' })).toBe(200)
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
+})
+
+describe('public lookup protection', () => {
+  it('rate limits repeated public reads', async () => {
+    for (let i = 0; i < 60; i++) {
+      await fetch(`${base}/api/public/appointments/TUR-AAAAAAAAAA`)
+    }
+    const blocked = await fetch(`${base}/api/public/appointments/TUR-AAAAAAAAAA`)
+    expect(blocked.status).toBe(429)
+  })
+
+  it('does not let X-Forwarded-For reset the login limit', async () => {
+    for (let i = 0; i < 5; i++) {
+      const response = await fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.0.0.${i}` },
+        body: JSON.stringify({ username: 'admin', password: 'incorrecta' }),
+      })
+      expect(response.status).toBe(401)
+    }
+    const sixth = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.0.0.99' },
+      body: JSON.stringify({ username: 'admin', password: 'incorrecta' }),
+    })
+    expect(sixth.status).toBe(429)
+  })
+})
+
+describe('admin validation', () => {
+  it('rejects malformed and reversed schedules with 400', async () => {
+    const malformed = await adminRequest('POST', '/api/admin/schedules', {
+      professionalId: 1,
+      weekday: 1,
+      start: '9:00',
+      end: '10:00',
+    })
+    expect(malformed.status).toBe(400)
+    const reversed = await adminRequest('POST', '/api/admin/schedules', {
+      professionalId: 1,
+      weekday: 1,
+      start: '11:00',
+      end: '10:00',
+    })
+    expect(reversed.status).toBe(400)
+  })
+
+  it('rejects overlapping schedules with 409', async () => {
+    const overlap = await adminRequest('POST', '/api/admin/schedules', {
+      professionalId: 1,
+      weekday: 1,
+      start: '10:00',
+      end: '11:00',
+    })
+    expect(overlap.status).toBe(409)
+  })
+
+  it('rejects invalid service durations with 400 instead of 500', async () => {
+    const created = await adminRequest('POST', '/api/admin/services', {
+      professionalId: 1,
+      name: 'Práctica inválida',
+      durationMin: 0,
+    })
+    expect(created.status).toBe(400)
+    const patched = await adminRequest('PATCH', '/api/admin/services/1', { durationMin: 0 })
+    expect(patched.status).toBe(400)
+  })
+})
+
+describe('institutional branding', () => {
+  it('persists identity, serves the logo and exposes it in config', async () => {
+    const updated = await adminRequest('PUT', '/api/admin/branding', {
+      name: 'Consultorios San Martín',
+      info: 'Av. San Martín 123 · Tel. 555-0100',
+      primary: '#0e7490',
+      secondary: '#a6532f',
+      watermarkOpacity: 12,
+    })
+    expect(updated.status).toBe(200)
+    const brand = (await updated.json()) as any
+    expect(brand.name).toBe('Consultorios San Martín')
+    expect(brand.watermarkOpacity).toBe(12)
+
+    const logo = await adminRequest('PUT', '/api/admin/branding/logo', { dataUrl: PNG_16 })
+    expect(logo.status).toBe(200)
+    expect(((await logo.json()) as any).hasLogo).toBe(true)
+
+    const image = await fetch(`${base}/api/public/branding/logo`)
+    expect(image.status).toBe(200)
+    expect(image.headers.get('content-type')).toContain('image/png')
+
+    const config = (await (await fetch(`${base}/api/config`)).json()) as any
+    expect(config.brand.name).toBe('Consultorios San Martín')
+    expect(config.brand.hasLogo).toBe(true)
+
+    const removed = await adminRequest('DELETE', '/api/admin/branding/logo')
+    expect(removed.status).toBe(200)
+    expect(((await removed.json()) as any).hasLogo).toBe(false)
+  })
+
+  it('rejects low-contrast colors and unsupported images', async () => {
+    const contrast = await adminRequest('PUT', '/api/admin/branding', {
+      name: 'Consultorio',
+      info: '',
+      primary: '#ffffff',
+      secondary: '#a6532f',
+      watermarkOpacity: 8,
+    })
+    expect(contrast.status).toBe(400)
+
+    const svg = await adminRequest('PUT', '/api/admin/branding/watermark', {
+      dataUrl: 'data:image/svg+xml;base64,PHN2Zy8+',
+    })
+    expect(svg.status).toBe(400)
+  })
+})
+
+describe('health', () => {
+  it('returns 503 when the database is unavailable', async () => {
+    const broken = openDb(':memory:')
+    const app = createApp(broken, {
+      demoMode: false,
+      allowedHosts: [],
+      timezone: 'America/Argentina/Cordoba',
+      today: () => TODAY,
+    })
+    const server = app.listen(0, '127.0.0.1')
+    await new Promise<void>((resolve) => server.once('listening', resolve))
+    const port = (server.address() as AddressInfo).port
+    broken.close()
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/health`)
+      expect(response.status).toBe(503)
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
+
+  it('sends basic security headers', async () => {
+    const response = await fetch(`${base}/api/health`)
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(response.headers.get('x-frame-options')).toBe('DENY')
+    expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
   })
 })

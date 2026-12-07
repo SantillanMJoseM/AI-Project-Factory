@@ -1,5 +1,6 @@
-import type { Appointment } from './types'
+import type { Appointment, Brand } from './types'
 import { STATUS_HEADLINES } from './types'
+import { brandPalette } from './shared/color'
 
 export const TICKET_IMAGE_WIDTH = 1080
 export const TICKET_IMAGE_HEIGHT = 1350
@@ -21,21 +22,24 @@ export function ticketDateLabel(iso: string): string {
     .toUpperCase()
 }
 
-// Mismos valores que los tokens de la app; el lienzo no puede leer CSS.
+// Colores neutros; los institucionales se derivan de la marca.
 const COLORS = {
   paper: '#f4f2ec',
   card: '#fffdf8',
   ink: '#1c2430',
   muted: '#4f5a68',
-  brand: '#0e7490',
-  brandDark: '#155e75',
-  soft: '#e6f3f2',
   line: '#ddd9cf',
 }
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
 
 type Context = CanvasRenderingContext2D
+
+export interface TicketImageOptions {
+  brand: Brand
+  demoMode: boolean
+  logo?: HTMLImageElement | null
+}
 
 function roundedRect(ctx: Context, x: number, y: number, width: number, height: number, radius: number) {
   const r = Math.min(radius, width / 2, height / 2)
@@ -102,7 +106,13 @@ function drawLabel(ctx: Context, text: string, x: number, y: number) {
 }
 
 /** Dibuja el comprobante en un canvas 1080×1350. Exportado para verificación. */
-export function drawTicket(ctx: Context, appointment: Appointment): void {
+export function drawTicket(
+  ctx: Context,
+  appointment: Appointment,
+  options: TicketImageOptions,
+): void {
+  const { brand, demoMode, logo } = options
+  const palette = brandPalette(brand.primary, brand.secondary)
   ctx.clearRect(0, 0, TICKET_IMAGE_WIDTH, TICKET_IMAGE_HEIGHT)
   ctx.fillStyle = COLORS.paper
   ctx.fillRect(0, 0, TICKET_IMAGE_WIDTH, TICKET_IMAGE_HEIGHT)
@@ -118,11 +128,28 @@ export function drawTicket(ctx: Context, appointment: Appointment): void {
   const x = cardX + 56
   const maxWidth = cardW - 112
 
-  // Marca
-  drawText(ctx, 'AGENDA CONSULTORIOS', x, cardY + 50, 700, 30, COLORS.brand)
-  ctx.textAlign = 'right'
-  drawText(ctx, 'JSCompany', x + maxWidth, cardY + 50, 600, 24, COLORS.muted)
-  ctx.textAlign = 'left'
+  // Marca institucional: logo si existe, nombre siempre.
+  let brandX = x
+  if (logo) {
+    const maxLogoWidth = 150
+    const maxLogoHeight = 44
+    const scale = Math.min(maxLogoWidth / logo.width, maxLogoHeight / logo.height, 1)
+    const logoWidth = logo.width * scale
+    const logoHeight = logo.height * scale
+    ctx.drawImage(logo, x, cardY + 26, logoWidth, logoHeight)
+    brandX = x + logoWidth + 14
+  }
+  drawFitted(
+    ctx,
+    (brand.name || 'Turnos').toUpperCase(),
+    brandX,
+    cardY + 58,
+    700,
+    x + maxWidth - brandX,
+    30,
+    18,
+    palette.brand,
+  )
   ctx.strokeStyle = COLORS.line
   ctx.lineWidth = 2
   ctx.beginPath()
@@ -149,7 +176,7 @@ export function drawTicket(ctx: Context, appointment: Appointment): void {
 
   // Hora y duración
   setFont(ctx, 800, 150)
-  ctx.fillStyle = COLORS.brandDark
+  ctx.fillStyle = palette.brandDark
   ctx.fillText(appointment.start, x, cardY + 410)
   const timeWidth = ctx.measureText(appointment.start).width
   drawText(ctx, 'hs', x + timeWidth + 18, cardY + 402, 600, 42, COLORS.muted)
@@ -187,10 +214,10 @@ export function drawTicket(ctx: Context, appointment: Appointment): void {
   // Código
   const boxY = cardY + cardH - 205
   roundedRect(ctx, x, boxY, maxWidth, 140, 22)
-  ctx.fillStyle = COLORS.soft
+  ctx.fillStyle = palette.brandSoft
   ctx.fill()
-  drawText(ctx, 'CÓDIGO DE TURNO', x + 28, boxY + 42, 700, 28, COLORS.brandDark)
-  drawText(ctx, appointment.code, x + 28, boxY + 108, 800, 58, COLORS.brandDark)
+  drawText(ctx, 'CÓDIGO DE TURNO', x + 28, boxY + 42, 700, 28, palette.brandDark)
+  drawText(ctx, appointment.code, x + 28, boxY + 108, 800, 58, palette.brandDark)
 
   drawText(
     ctx,
@@ -202,42 +229,65 @@ export function drawTicket(ctx: Context, appointment: Appointment): void {
     COLORS.ink,
   )
 
-  // Pie
-  drawText(
+  // Pie institucional; la firma de JSCompany queda en la interfaz, no en el ticket.
+  drawFitted(
     ctx,
-    'Guardá o mostrá esta imagen en la recepción.',
+    brand.info || 'Guardá o mostrá esta imagen en la recepción.',
     cardX,
     TICKET_IMAGE_HEIGHT - 66,
     600,
-    30,
-    COLORS.muted,
-  )
-  drawText(
-    ctx,
-    'Proyecto demostrativo · JSCompany · Datos ficticios.',
-    cardX,
-    TICKET_IMAGE_HEIGHT - 28,
-    500,
+    cardW,
     26,
+    18,
     COLORS.muted,
   )
+  if (demoMode) {
+    drawText(
+      ctx,
+      'Proyecto demostrativo · Datos ficticios.',
+      cardX,
+      TICKET_IMAGE_HEIGHT - 28,
+      500,
+      24,
+      COLORS.muted,
+    )
+  }
 }
 
-export async function ticketImageBlob(appointment: Appointment): Promise<Blob> {
+function loadLogo(brand: Brand): Promise<HTMLImageElement | null> {
+  if (!brand.hasLogo) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => resolve(null)
+    image.src = `/api/public/branding/logo?t=${encodeURIComponent(brand.updatedAt ?? '')}`
+  })
+}
+
+export async function ticketImageBlob(
+  appointment: Appointment,
+  brand: Brand,
+  demoMode: boolean,
+): Promise<Blob> {
+  const logo = await loadLogo(brand)
   const canvas = document.createElement('canvas')
   canvas.width = TICKET_IMAGE_WIDTH
   canvas.height = TICKET_IMAGE_HEIGHT
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('No se pudo generar la imagen del turno.')
 
-  drawTicket(ctx, appointment)
+  drawTicket(ctx, appointment, { brand, demoMode, logo })
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
   if (!blob) throw new Error('No se pudo generar la imagen del turno.')
   return blob
 }
 
-export async function downloadTicketImage(appointment: Appointment): Promise<void> {
-  const blob = await ticketImageBlob(appointment)
+export async function downloadTicketImage(
+  appointment: Appointment,
+  brand: Brand,
+  demoMode: boolean,
+): Promise<void> {
+  const blob = await ticketImageBlob(appointment, brand, demoMode)
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

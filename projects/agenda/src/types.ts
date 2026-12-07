@@ -1,10 +1,6 @@
-export type AppointmentStatus =
-  | 'pendiente'
-  | 'confirmada'
-  | 'en_sala'
-  | 'atendida'
-  | 'ausente'
-  | 'cancelada'
+import type { AppointmentStatus, Brand } from './shared/types'
+
+export type { AppointmentStatus, Brand }
 
 export const STATUSES: AppointmentStatus[] = [
   'pendiente',
@@ -44,6 +40,9 @@ export interface Config {
   demoMode: boolean
   demoCredentials: { username: string; password: string } | null
   timezone: string
+  version: string
+  commit: string
+  brand: Brand
 }
 
 export interface Category {

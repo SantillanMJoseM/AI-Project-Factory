@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { CalendarPlus, LogIn, Search } from 'lucide-react'
 import { ApiError, api } from '../api'
 import type {
   Availability,
+  Brand,
   Category,
   Config,
   Professional,
@@ -9,8 +11,20 @@ import type {
   Appointment,
 } from '../types'
 import { STATUS_HEADLINES, STATUS_LABELS } from '../types'
-import { ErrorBox, Field, Loading, Modal, StatusBadge, dateInTz, formatDateLong, moneyDuration } from '../ui'
+import {
+  BrandLogo,
+  DevSignature,
+  ErrorBox,
+  Field,
+  Loading,
+  Modal,
+  StatusBadge,
+  dateInTz,
+  formatDateLong,
+  moneyDuration,
+} from '../ui'
 import { downloadTicketImage } from '../ticket-image'
+import { watermarkUrl } from '../branding'
 
 interface Props {
   config: Config
@@ -41,6 +55,7 @@ export function BookingPage({ config }: Props) {
   const [waitlistMessage, setWaitlistMessage] = useState<string | null>(null)
 
   const [lookupCode, setLookupCode] = useState('')
+  const [lookupPhone, setLookupPhone] = useState('')
   const [lookup, setLookup] = useState<Appointment | null>(null)
   const [lookupError, setLookupError] = useState<string | null>(null)
 
@@ -54,6 +69,7 @@ export function BookingPage({ config }: Props) {
   }, [])
 
   useEffect(() => {
+    let active = true
     setServices([])
     setServiceId('')
     setStart('')
@@ -61,13 +77,20 @@ export function BookingPage({ config }: Props) {
     api
       .get<Service[]>(`/api/public/services?professionalId=${professionalId}`)
       .then((list) => {
+        if (!active) return
         setServices(list)
         if (list.length === 1) setServiceId(String(list[0].id))
       })
-      .catch((err: Error) => setError(err.message))
+      .catch((err: Error) => {
+        if (active) setError(err.message)
+      })
+    return () => {
+      active = false
+    }
   }, [professionalId])
 
   useEffect(() => {
+    let active = true
     setStart('')
     setAvailability(null)
     if (!professionalId || !serviceId || !date) return
@@ -76,9 +99,18 @@ export function BookingPage({ config }: Props) {
       .get<Availability>(
         `/api/public/availability?professionalId=${professionalId}&serviceId=${serviceId}&date=${date}`,
       )
-      .then(setAvailability)
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoadingSlots(false))
+      .then((result) => {
+        if (active) setAvailability(result)
+      })
+      .catch((err: Error) => {
+        if (active) setError(err.message)
+      })
+      .finally(() => {
+        if (active) setLoadingSlots(false)
+      })
+    return () => {
+      active = false
+    }
   }, [professionalId, serviceId, date])
 
   const visibleProfessionals = useMemo(
@@ -88,6 +120,7 @@ export function BookingPage({ config }: Props) {
 
   const selectedProfessional = professionals.find((p) => p.id === Number(professionalId))
   const selectedService = services.find((s) => s.id === Number(serviceId))
+  const watermark = watermarkUrl(config.brand)
 
   function resetFlow() {
     setConfirmed(null)
@@ -147,7 +180,10 @@ export function BookingPage({ config }: Props) {
     setLookupError(null)
     setLookup(null)
     try {
-      const found = await api.get<Appointment>(`/api/public/appointments/${lookupCode.trim().toUpperCase()}`)
+      const found = await api.post<Appointment>('/api/public/appointments/lookup', {
+        code: lookupCode.trim().toUpperCase(),
+        phone: lookupPhone,
+      })
       setLookup(found)
       setTicket(found)
     } catch (err) {
@@ -159,7 +195,7 @@ export function BookingPage({ config }: Props) {
     if (!lookup) return
     if (!window.confirm(`¿Cancelar el turno ${lookup.code} del ${formatDateLong(lookup.date)} a las ${lookup.start}?`)) return
     try {
-      await api.post(`/api/public/appointments/${lookup.code}/cancel`)
+      await api.post(`/api/public/appointments/${lookup.code}/cancel`, { phone: lookupPhone })
       setLookup({ ...lookup, status: 'cancelada' })
     } catch (err) {
       setLookupError(err instanceof ApiError ? err.message : 'No se pudo cancelar')
@@ -168,41 +204,88 @@ export function BookingPage({ config }: Props) {
 
   return (
     <div className="site">
+      {watermark && (
+        <img className="site-watermark" src={watermark} alt="" aria-hidden="true" />
+      )}
       <header className="site-header">
         <a className="brand" href="#/">
-          <span className="brand-mark" aria-hidden="true">＋</span>
+          <BrandLogo brand={config.brand} />
           <span>
-            <strong>{config.vertical.name}</strong>
-            <small>{config.vertical.tagline}</small>
+            <strong>{config.brand.name}</strong>
+            <small>{config.brand.info || config.vertical.tagline}</small>
           </span>
         </a>
-        <nav>
-          <a className="button ghost" href="#/admin">Acceso administrador</a>
+        <nav className="site-nav" aria-label="Secciones del sitio">
+          <a href="#reservar">
+            <CalendarPlus size={16} aria-hidden="true" />
+            Reservar
+          </a>
+          <a href="#consultar">
+            <Search size={16} aria-hidden="true" />
+            Consultar
+          </a>
+          <a className="button ghost small" href="#/admin">
+            <LogIn size={16} aria-hidden="true" />
+            Administración
+          </a>
         </nav>
       </header>
 
       <main>
         <section className="hero">
-          <p className="eyebrow">Proyecto demostrativo · JSCompany</p>
-          <h1>Turnos ordenados, sin superposiciones</h1>
-          <p className="lead">
-            Reservá una consulta en pocos pasos y recibí un código para consultarla o cancelarla.
-            {config.demoMode
-              ? ' Esta demo usa datos ficticios y se reinicia todos los días.'
-              : ' Los datos de esta instalación son propios del consultorio.'}
-          </p>
-          {config.demoMode && (
-            <p className="demo-note">
-              Modo demo: los turnos son de ejemplo. El administrador de prueba está disponible en{' '}
-              <a href="#/admin">Acceso administrador</a>.
+          <div className="hero-copy">
+            <p className="eyebrow">{config.brand.name}</p>
+            <h1>Reservá tu turno en pocos pasos</h1>
+            <p className="lead">
+              Elegí profesional, práctica, fecha y horario. Al final recibís un código y una imagen
+              del turno para guardar.
             </p>
-          )}
+            <div className="hero-actions">
+              <a className="button primary" href="#reservar">
+                <CalendarPlus size={18} aria-hidden="true" />
+                Buscar horario
+              </a>
+              <a className="button ghost" href="#consultar">
+                <Search size={18} aria-hidden="true" />
+                Consultar turno
+              </a>
+            </div>
+            {config.demoMode && (
+              <p className="demo-note">
+                Modo demo: datos ficticios, sin información clínica. El administrador de prueba
+                está en <a href="#/admin">Acceso administrador</a>.
+              </p>
+            )}
+          </div>
+
+          <aside className="hero-card">
+            <p className="eyebrow">Cómo funciona</p>
+            <ol className="hero-steps">
+              <li>
+                <span>1</span>
+                <div><strong>Elegí</strong><small>Profesional, práctica y fecha.</small></div>
+              </li>
+              <li>
+                <span>2</span>
+                <div><strong>Reservá</strong><small>Un horario libre y tus datos.</small></div>
+              </li>
+              <li>
+                <span>3</span>
+                <div><strong>Guardá</strong><small>La imagen con tu código de turno.</small></div>
+              </li>
+            </ol>
+          </aside>
         </section>
 
-        <section className="layout">
+        <section className="layout" id="reservar">
           <div className="card booking-card">
             {confirmed ? (
-              <Confirmation appointment={confirmed} onReset={resetFlow} />
+              <Confirmation
+                appointment={confirmed}
+                brand={config.brand}
+                demoMode={config.demoMode}
+                onReset={resetFlow}
+              />
             ) : (
               <>
                 <h2>Reservar un turno</h2>
@@ -347,14 +430,24 @@ export function BookingPage({ config }: Props) {
           </div>
 
           <aside className="stack">
-            <div className="card">
+            <div className="card" id="consultar">
               <h2>Consultar mi turno</h2>
               <form className="inline-form" onSubmit={searchLookup}>
                 <Field label="Código de turno">
                   <input
-                    placeholder="TUR-XXXX"
+                    placeholder="TUR-XXXXXXXXXX"
                     value={lookupCode}
                     onChange={(event) => setLookupCode(event.target.value.toUpperCase())}
+                  />
+                </Field>
+                <Field label="Últimos 4 dígitos del teléfono">
+                  <input
+                    inputMode="numeric"
+                    autoComplete="tel"
+                    placeholder="0101"
+                    maxLength={4}
+                    value={lookupPhone}
+                    onChange={(event) => setLookupPhone(event.target.value.replace(/\D/g, ''))}
                   />
                 </Field>
                 <button className="button" type="submit">Buscar</button>
@@ -372,9 +465,7 @@ export function BookingPage({ config }: Props) {
                   <p className="muted">
                     {lookup.professionalName} · {lookup.serviceName}
                   </p>
-                  <p className="muted small">
-                    {lookup.patientName} · {lookup.patientPhone}
-                  </p>
+                  <p className="muted small">{lookup.patientName}</p>
                   <div className="actions">
                     <button className="button" type="button" onClick={() => setTicket(lookup)}>
                       Ver turno completo
@@ -394,15 +485,11 @@ export function BookingPage({ config }: Props) {
             </div>
 
             <div className="card">
-              <h2>Cómo funciona</h2>
-              <ol className="steps">
-                <li>Elegís especialidad, profesional y fecha.</li>
-                <li>Seleccionás un horario libre de la agenda real del consultorio.</li>
-                <li>Recibís un código para consultar o cancelar el turno.</li>
-              </ol>
+              <h2>Información</h2>
+              <p className="muted">{config.brand.info || config.vertical.tagline}</p>
               <p className="muted small">
-                Sin cuenta, sin llamados y sin recordatorios automáticos. Los turnos cancelados liberan
-                el horario.
+                La recepción confirma el turno. No se envían mensajes ni recordatorios automáticos.
+                Los turnos cancelados liberan el horario.
               </p>
             </div>
           </aside>
@@ -411,14 +498,20 @@ export function BookingPage({ config }: Props) {
 
       <footer className="site-footer">
         <p>
-          {config.vertical.name} — proyecto demostrativo de <strong>JSCompany</strong>. Datos
-          ficticios, sin información clínica.
+          <strong>{config.brand.name}</strong>
+          {config.brand.info ? ` — ${config.brand.info}` : ''}
         </p>
         <p className="muted small">Zona horaria: {config.timezone} · Estados: {Object.values(STATUS_LABELS).join(' · ')}</p>
+        <DevSignature version={config.version} commit={config.commit} />
       </footer>
 
       {ticket && (
-        <TicketScreen appointment={ticket} onClose={() => setTicket(null)} />
+        <TicketScreen
+          appointment={ticket}
+          brand={config.brand}
+          demoMode={config.demoMode}
+          onClose={() => setTicket(null)}
+        />
       )}
     </div>
   )
@@ -426,9 +519,13 @@ export function BookingPage({ config }: Props) {
 
 function TicketScreen({
   appointment,
+  brand,
+  demoMode,
   onClose,
 }: {
   appointment: Appointment
+  brand: Brand
+  demoMode: boolean
   onClose: () => void
 }) {
   const [downloadError, setDownloadError] = useState<string | null>(null)
@@ -436,7 +533,7 @@ function TicketScreen({
   async function handleDownload() {
     setDownloadError(null)
     try {
-      await downloadTicketImage(appointment)
+      await downloadTicketImage(appointment, brand, demoMode)
     } catch {
       setDownloadError('No se pudo descargar la imagen. Probá de nuevo.')
     }
@@ -446,7 +543,10 @@ function TicketScreen({
     <Modal title="Turno" onClose={onClose} full>
       <div className="ticket">
         <div className="ticket-hero">
-          <p className="ticket-brand">Agenda Consultorios</p>
+          <div className="ticket-brand-row">
+            <BrandLogo brand={brand} className="ticket-logo" />
+            <p className="ticket-brand">{brand.name}</p>
+          </div>
           <h2 className="ticket-title">{STATUS_HEADLINES[appointment.status]}</h2>
         </div>
 
@@ -490,13 +590,23 @@ function TicketScreen({
   )
 }
 
-function Confirmation({ appointment, onReset }: { appointment: Appointment; onReset: () => void }) {
+function Confirmation({
+  appointment,
+  brand,
+  demoMode,
+  onReset,
+}: {
+  appointment: Appointment
+  brand: Brand
+  demoMode: boolean
+  onReset: () => void
+}) {
   const [downloadError, setDownloadError] = useState<string | null>(null)
 
   async function handleDownload() {
     setDownloadError(null)
     try {
-      await downloadTicketImage(appointment)
+      await downloadTicketImage(appointment, brand, demoMode)
     } catch {
       setDownloadError('No se pudo descargar la imagen. Probá de nuevo.')
     }

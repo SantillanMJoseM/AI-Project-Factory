@@ -1,12 +1,15 @@
 services:
   agenda:
     build: .
-    image: agenda-consultorios:0.1.0
+    image: agenda-consultorios:0.2.0
     restart: unless-stopped
     env_file: .env
     environment:
       PORT: "8080"
       DB_PATH: /data/agenda.db
+      TRUST_PROXY: "${TRUST_PROXY:-loopback}"
+      APP_VERSION: "${APP_VERSION:-dev}"
+      GIT_COMMIT: "${GIT_COMMIT:-local}"
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     ports:
       - "${HOST_PORT:-8080}:8080"

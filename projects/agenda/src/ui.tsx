@@ -1,10 +1,46 @@
 import type { ReactNode } from 'react'
-import { useEffect } from 'react'
-import type { AppointmentStatus } from './types'
+import { useEffect, useRef } from 'react'
+import { CalendarDays } from 'lucide-react'
+import type { AppointmentStatus, Brand } from './types'
 import { STATUS_LABELS } from './types'
+import { commitLabel, logoUrl, versionLabel } from './branding'
 
 export function StatusBadge({ status }: { status: AppointmentStatus }) {
   return <span className={`badge badge-${status}`}>{STATUS_LABELS[status]}</span>
+}
+
+export function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <CalendarDays size={20} strokeWidth={2} />
+    </span>
+  )
+}
+
+export function BrandLogo({ brand, className = '' }: { brand: Brand; className?: string }) {
+  const src = logoUrl(brand)
+  if (src) return <img className={`brand-logo ${className}`.trim()} src={src} alt="" />
+  return <BrandMark />
+}
+
+export function DevSignature({
+  version,
+  commit,
+  className = '',
+}: {
+  version: string
+  commit: string
+  className?: string
+}) {
+  return (
+    <p className={`dev-signature ${className}`.trim()}>
+      Desarrollado por <strong>JSCompany</strong>
+      <span aria-hidden="true"> | </span>
+      {versionLabel(version)}
+      <span aria-hidden="true"> | </span>
+      Commit {commitLabel(commit)}
+    </p>
+  )
 }
 
 export function ErrorBox({ error }: { error: string | null }) {
@@ -51,23 +87,59 @@ export function Modal({
   wide?: boolean
   full?: boolean
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+
   useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    const previous = document.activeElement as HTMLElement | null
+    const focusables = () =>
+      Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute('disabled'))
+
+    dialog.focus()
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') {
+        closeRef.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const items = focusables()
+      if (items.length === 0) {
+        event.preventDefault()
+        dialog.focus()
+        return
+      }
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
     }
     document.addEventListener('keydown', onKey)
-    if (!full) return () => document.removeEventListener('keydown', onKey)
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const previousOverflow = document.body.style.overflow
+    if (full) document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = previous
+      if (full) document.body.style.overflow = previousOverflow
+      previous?.focus()
     }
-  }, [onClose, full])
+  }, [full])
 
   return (
     <div className={`modal-backdrop ${full ? 'modal-backdrop-full' : ''}`} onClick={onClose}>
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className={`modal ${wide ? 'modal-wide' : ''} ${full ? 'modal-full' : ''}`}
         role="dialog"
         aria-modal="true"

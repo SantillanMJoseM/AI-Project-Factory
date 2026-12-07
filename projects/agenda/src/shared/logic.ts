@@ -77,7 +77,7 @@ export function generateSlots(
       if (!hasOverlap({ start: hhmm, duration, status: 'pendiente' }, occupied)) slots.push(hhmm)
     }
   }
-  return slots.sort()
+  return Array.from(new Set(slots)).sort()
 }
 
 /** Coherencia temporal de un estado con la fecha del turno. */

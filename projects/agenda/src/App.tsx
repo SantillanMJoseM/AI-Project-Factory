@@ -1,21 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import type { Config } from './types'
 import { AdminApp } from './admin/AdminApp'
 import { BookingPage } from './public/BookingPage'
 import { ErrorBox, Loading } from './ui'
+import { applyBranding } from './branding'
 
 export default function App() {
   const [config, setConfig] = useState<Config | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hash, setHash] = useState(window.location.hash || '#/')
 
-  useEffect(() => {
-    api
+  const loadConfig = useCallback(() => {
+    setError(null)
+    return api
       .get<Config>('/api/config')
       .then(setConfig)
       .catch((err: Error) => setError(err.message))
   }, [])
+
+  useEffect(() => {
+    loadConfig()
+  }, [loadConfig])
+
+  useEffect(() => {
+    if (config) applyBranding(config.brand)
+  }, [config])
 
   useEffect(() => {
     const onHash = () => setHash(window.location.hash || '#/')
@@ -23,7 +33,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  if (error) {
+  if (error && !config) {
     return (
       <div className="login-page">
         <div className="card narrow">
@@ -43,5 +53,9 @@ export default function App() {
     )
   }
 
-  return hash.startsWith('#/admin') ? <AdminApp config={config} /> : <BookingPage config={config} />
+  return hash.startsWith('#/admin') ? (
+    <AdminApp config={config} onConfigChanged={loadConfig} />
+  ) : (
+    <BookingPage config={config} />
+  )
 }

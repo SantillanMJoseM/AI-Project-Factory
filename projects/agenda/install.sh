@@ -461,10 +461,29 @@ TZ_NAME="$(env_get TZ_NAME || true)"
 DEMO_MODE=0
 if [ "$MODE" = demo ]; then DEMO_MODE=1; fi
 
+if [ "$(id -u)" -eq 0 ]; then
+  APP_UID=1000
+  APP_GID=1000
+else
+  APP_UID="$(id -u)"
+  APP_GID="$(id -g)"
+fi
+
+TRUST_PROXY="$(env_get TRUST_PROXY || true)"
+[ -n "$TRUST_PROXY" ] || TRUST_PROXY="loopback"
+
+APP_VERSION="$(cat VERSION 2>/dev/null || true)"
+[ -n "$APP_VERSION" ] || APP_VERSION="dev"
+GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || true)"
+[ -n "$GIT_COMMIT" ] || GIT_COMMIT="local"
+
 ensure_docker
 check_disk
 
 mkdir -p data
+if [ "$(id -u)" -eq 0 ]; then
+  chown -R "$APP_UID:$APP_GID" data || fail "No se pudo asignar el volumen ./data al UID $APP_UID."
+fi
 
 if [ "$MODE" = real ] && [ ! -s data/agenda.db ]; then
   rm -f data/.admin-initialized
@@ -488,12 +507,15 @@ cat > "$ENV_FILE" <<EOF
 # Generado por install.sh el $(date -u +%Y-%m-%dT%H:%M:%SZ)
 DEMO_MODE=$DEMO_MODE
 HOST_PORT=$HOST_PORT
-APP_UID=$(id -u)
-APP_GID=$(id -g)
+APP_UID=$APP_UID
+APP_GID=$APP_GID
 ALLOWED_HOSTS=$HOSTS
 PUBLIC_DOMAIN=$DOMAIN
 ADMIN_TOKEN=$ADMIN_TOKEN
 TZ_NAME=$TZ_NAME
+TRUST_PROXY=$TRUST_PROXY
+APP_VERSION=$APP_VERSION
+GIT_COMMIT=$GIT_COMMIT
 EOF
 if [ -n "$PASSWORD_FILE" ]; then
   printf 'ADMIN_PASSWORD_FILE=/data/.admin-password\n' >> "$ENV_FILE"
