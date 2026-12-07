@@ -1,31 +1,36 @@
 # Estado — Agenda Consultorios
 
-- Estado: release candidate `consultorios-v0.1.0`; aplicación implementada.
+- Estado: release `consultorios-v0.1.0` publicado como repositorio privado:
+  https://github.com/SantillanMJoseM/agenda
 - Stack: React + Vite + TypeScript, Express, better-sqlite3, un contenedor.
 - Datos: SQLite en `./data`, solo ficticios.
 - Mensajería e integraciones: desactivadas.
-- Despliegue público y release en GitHub: pendientes de autorización.
+- Demo pública en `agenda.jscompany.com.ar`: pendiente de desplegar.
 
 ## Verificado
 
-- 59 tests pasan (`npm test`): lógica compartida, seed, auth y API.
+- 61 tests pasan (`npm test`): lógica compartida, seed, auth y API.
 - `npm run build` pasa (typecheck + Vite).
 - Servidor manual en modo demo y real: healthcheck, login, cambio obligatorio y
   consumo del archivo de contraseña inicial verificados con `curl`.
 - Backup SQLite probado sobre una base sembrada.
+- Instalador probado con un Docker simulado: modos demo/real, elección de
+  puerto, `.env`, backup, reset-admin y uninstall --purge.
 
 ## Pendiente / bloqueado
 
-- Verificación con Docker bloqueada en este host: el usuario no tiene acceso al
-  daemon y `sudo` pide contraseña. Dockerfile, compose e instalador están
-  escritos y el instalador pasa `bash -n`, pero falta ejecutarlos en un host con
-  Docker.
+- Verificación real con Docker en el servidor: el usuario la ejecutará allí
+  porque este host no tiene acceso al daemon.
 - Publicar la demo en `agenda.jscompany.com.ar` (requiere túnel/proxy).
-- Crear el repositorio independiente y publicar el release (requiere
-  credenciales de GitHub del usuario).
+- Decidir si el repositorio pasa a público cuando la demo se publique.
 - Definir el método de reinicio diario definitivo si la demo pública crece.
 
 ## Próximo paso
 
-Ejecutar `./install.sh demo --domain agenda.jscompany.com.ar` en un host con
-Docker, verificar el flujo público y el panel, y luego publicar el release.
+En el servidor con Docker:
+
+```bash
+./install.sh demo --domain agenda.jscompany.com.ar
+```
+
+Verificar reserva pública, código de turno, login admin, agenda y healthcheck.
