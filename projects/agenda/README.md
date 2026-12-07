@@ -8,7 +8,7 @@ Proyecto demostrativo de **JSCompany**. Usa datos ficticios, no contiene
 historial clínico y no envía mensajes ni recordatorios.
 
 - Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
-- Release: `consultorios-v0.1.5`.
+- Release: `consultorios-v0.1.6`.
 
 ## Qué incluye
 
@@ -55,7 +55,7 @@ gh auth login                 # device code en https://github.com/login/device
 gh auth setup-git             # credencial para los git fetch posteriores
 gh repo clone SantillanMJoseM/agenda ~/agenda
 cd ~/agenda
-git checkout consultorios-v0.1.5
+git checkout consultorios-v0.1.6
 ./install.sh demo
 ```
 
@@ -130,9 +130,86 @@ docker compose logs --tail=100 agenda
 Para volver a un release anterior:
 
 ```bash
-git checkout -f consultorios-v0.1.4
+git checkout -f consultorios-v0.1.5
 ./install.sh demo
 ```
+
+### Debian 13: actualizar clonando de nuevo
+
+Si `update.sh` falla por autenticación, si el clon quedó con cambios locales o
+si preferís partir de un árbol limpio, podés clonar otra vez sin perder la
+configuración ni los datos. Lo que importa son `.env` y `./data`, no el clon
+viejo. El procedimiento no deja dos contenedores escuchando el mismo puerto.
+
+1. Guardá un backup (modo real) y bajá el contenedor actual:
+
+```bash
+cd ~/agenda
+./install.sh backup
+./install.sh uninstall
+```
+
+`uninstall` sin `--purge` conserva `.env` y `./data`.
+
+2. Cloná el release en una carpeta nueva:
+
+```bash
+cd ~
+gh repo clone SantillanMJoseM/agenda agenda-nueva
+cd agenda-nueva
+git checkout consultorios-v0.1.6
+```
+
+3. Copiá la configuración y los datos:
+
+```bash
+cp ~/agenda/.env ~/agenda-nueva/.env
+cp -a ~/agenda/data ~/agenda-nueva/
+```
+
+4. Reemplazá la carpeta vieja (queda como respaldo):
+
+```bash
+cd ~
+mv agenda agenda.viejo
+mv agenda-nueva agenda
+```
+
+5. Instalá sin indicar modo. Lo infiere de `.env` (demo o real), conserva el
+   puerto y pregunta si mantenés el dominio actual:
+
+```bash
+cd ~/agenda
+./install.sh
+```
+
+6. Verificá antes de borrar el respaldo:
+
+```bash
+docker compose ps
+curl -fsS "http://127.0.0.1:$(grep '^HOST_PORT=' .env | cut -d= -f2)/api/health"
+```
+
+Si algo falla, volvé al clon anterior:
+
+```bash
+cd ~/agenda
+./install.sh uninstall
+cd ~
+mv agenda agenda.fallida
+mv agenda.viejo agenda
+cd agenda
+./install.sh
+```
+
+Cuando confirmes que la instalación nueva funciona:
+
+```bash
+rm -rf ~/agenda.viejo ~/agenda.fallida
+```
+
+No copies `data/` mientras el contenedor viejo está escribiendo. Por eso el
+primer paso es `uninstall`: evita dos procesos sobre la misma base.
 
 ### Comandos
 

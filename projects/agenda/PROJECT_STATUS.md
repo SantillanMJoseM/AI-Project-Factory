@@ -1,6 +1,6 @@
 # Estado — Agenda Consultorios
 
-- Estado: release `consultorios-v0.1.5` publicada como repositorio privado:
+- Estado: release `consultorios-v0.1.6` publicada como repositorio privado:
   https://github.com/SantillanMJoseM/agenda
 - Destino de despliegue: Debian 13 (Trixie) con systemd.
 - Stack: React + Vite + TypeScript, Express, better-sqlite3, un contenedor.
@@ -34,6 +34,8 @@
   el cambio de IP entre instalaciones.
 - Dominio: se pregunta al instalar (default `agenda.jscompany.com.ar`) y al
   actualizar se ofrece mantenerlo o cambiarlo; probado con TTY simulado.
+- Reclonado sobre una instalación existente: probado con Docker simulado;
+  conserva `.env`, modo, puerto, dominio y `./data`.
 
 ## Pendiente / bloqueado
 
@@ -52,7 +54,7 @@ cd ~/agenda
 ./update.sh
 ```
 
-Si es la primera instalación, clonar el tag `consultorios-v0.1.5` y ejecutar
+Si es la primera instalación, clonar el tag `consultorios-v0.1.6` y ejecutar
 `./install.sh demo` (pregunta dominio y detecta la IP local).
 
 Verificar reserva pública, código de turno, login admin, agenda y healthcheck.

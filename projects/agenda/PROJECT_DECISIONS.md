@@ -52,6 +52,9 @@
   visual actual para un solo diálogo. La vista ocupa `100dvh`, usa acciones
   sticky con `safe-area-inset-bottom` y `.ics` generado en el cliente: sin
   dependencias nuevas ni cambios de backend.
-- **Release**: tag `consultorios-v0.1.5`; publicación desde
+- **Actualización alternativa**: reclonar en `~/agenda-nueva`, copiar `.env` y
+  `./data`, bajar el contenedor viejo y reemplazar el directorio. Se documenta
+  para fallos de autenticación o árbol sucio; no requiere un script nuevo.
+- **Release**: tag `consultorios-v0.1.6`; publicación desde
   `git subtree split --prefix=projects/agenda` para que el repositorio
   independiente no anide el `.git` del monorepo.
