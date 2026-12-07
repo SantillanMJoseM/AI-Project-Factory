@@ -1,6 +1,6 @@
 # Estado — Agenda Consultorios
 
-- Estado: release `consultorios-v0.1.3` publicada como repositorio privado:
+- Estado: release `consultorios-v0.1.4` publicada como repositorio privado:
   https://github.com/SantillanMJoseM/agenda
 - Destino de despliegue: Debian 13 (Trixie) con systemd.
 - Stack: React + Vite + TypeScript, Express, better-sqlite3, un contenedor.
@@ -23,7 +23,8 @@
 - URLs de descarga de Docker y Compose verificadas (HTTP 200).
 - Debian 13: paquetes `git` y `gh` disponibles en el repositorio oficial y
   Docker publica el repositorio `trixie`; `update.sh` probado con tags
-  simulados.
+  simulados y con un commit posterior al último tag: siempre despliega el tip
+  de `main`.
 - Acceso por red local: el instalador detecta las IPv4 del host, las agrega a
   `ALLOWED_HOSTS` y las muestra al final. Probado con Docker simulado, incluido
   el cambio de IP entre instalaciones.
@@ -44,10 +45,10 @@ En el servidor Debian 13:
 
 ```bash
 cd ~/agenda
-./update.sh --domain agenda.jscompany.com.ar
+./update.sh
 ```
 
-Si es la primera instalación, clonar el tag `consultorios-v0.1.2` y ejecutar
-`./install.sh demo --domain agenda.jscompany.com.ar`.
+Si es la primera instalación, clonar el tag `consultorios-v0.1.4` y ejecutar
+`./install.sh demo` (pregunta dominio y detecta la IP local).
 
 Verificar reserva pública, código de turno, login admin, agenda y healthcheck.

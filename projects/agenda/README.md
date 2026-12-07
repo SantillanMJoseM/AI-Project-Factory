@@ -8,7 +8,7 @@ Proyecto demostrativo de **JSCompany**. Usa datos ficticios, no contiene
 historial clínico y no envía mensajes ni recordatorios.
 
 - Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
-- Release: `consultorios-v0.1.3`.
+- Release: `consultorios-v0.1.4`.
 
 ## Qué incluye
 
@@ -47,7 +47,7 @@ gh auth login                 # device code en https://github.com/login/device
 gh auth setup-git             # credencial para los git fetch posteriores
 gh repo clone SantillanMJoseM/agenda ~/agenda
 cd ~/agenda
-git checkout consultorios-v0.1.3
+git checkout consultorios-v0.1.4
 ./install.sh demo
 ```
 
@@ -67,20 +67,41 @@ cd ~/agenda
 ./update.sh
 ```
 
-`update.sh` busca el último tag `consultorios-v*`, hace checkout y ejecuta
-`install.sh`, que reconstruye la imagen y reinicia el contenedor. No toca
-`.env` ni `./data`. Al actualizar pregunta si mantenés el dominio actual o
-escribís uno nuevo (Enter mantiene). En modo real conviene un backup antes:
+`update.sh` ejecuta `git fetch origin main --tags`, pasa a `main` con
+`git checkout -f -B main origin/main` y corre `install.sh`, que reconstruye la
+imagen y reinicia el contenedor. No toca `.env` ni `./data`. Al actualizar
+pregunta si mantenés el dominio actual o escribís uno nuevo (Enter mantiene).
+En modo real conviene un backup antes:
 
 ```bash
 ./install.sh backup
 ```
 
-Equivalente manual:
+Los mismos pasos, explícitos:
 
 ```bash
 cd ~/agenda
-git fetch --tags
+git fetch origin main --tags
+git checkout -f -B main origin/main
+./install.sh demo
+```
+
+Si `git fetch` falla por autenticación:
+
+```bash
+gh auth login
+gh auth setup-git
+```
+
+Si el contenedor no queda saludable:
+
+```bash
+docker compose logs --tail=100 agenda
+```
+
+Para volver a un release anterior:
+
+```bash
 git checkout -f consultorios-v0.1.3
 ./install.sh demo
 ```
@@ -171,7 +192,7 @@ server/db.ts         esquema SQLite, seed y reset diario
 server/auth.ts       scrypt, política y rate limit
 server/verticals/    configuración y datos del vertical consultorios
 install.sh           instalador, backup, recuperación y desinstalación
-update.sh            actualiza al último tag y reinstala
+update.sh            trae main y reinstala
 ```
 
 La lógica de agenda y el esquema son compartidos; cada vertical aporta su
