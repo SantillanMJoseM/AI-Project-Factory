@@ -98,7 +98,101 @@ function drawFitted(
   min: number,
   color: string,
 ) {
-  drawText(ctx, text, x, y, weight, fittedSize(ctx, text, weight, maxWidth, start, min), color)
+  const size = fittedSize(ctx, text, weight, maxWidth, start, min)
+  setFont(ctx, weight, size)
+  let value = text
+  if (ctx.measureText(value).width > maxWidth) {
+    while (value.length > 1 && ctx.measureText(`${value}…`).width > maxWidth) {
+      value = value.slice(0, -1)
+    }
+    value = `${value}…`
+  }
+  ctx.fillStyle = color
+  ctx.fillText(value, x, y)
+}
+
+/** Divide un texto en líneas que entren en maxWidth. Exportado para tests. */
+export function wrapText(
+  ctx: Context,
+  text: string,
+  weight: number,
+  size: number,
+  maxWidth: number,
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  setFont(ctx, weight, size)
+  const lines: string[] = []
+  let current = ''
+
+  const addWord = (word: string) => {
+    const candidate = current ? `${current} ${word}` : word
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate
+      return
+    }
+    if (current) {
+      lines.push(current)
+      current = ''
+    }
+    if (ctx.measureText(word).width <= maxWidth) {
+      current = word
+      return
+    }
+    let part = ''
+    for (const char of word) {
+      const next = part + char
+      if (part && ctx.measureText(next).width > maxWidth) {
+        lines.push(part)
+        part = char
+      } else {
+        part = next
+      }
+    }
+    current = part
+  }
+
+  for (const word of words) addWord(word)
+  if (current) lines.push(current)
+  return lines
+}
+
+function drawAdaptive(
+  ctx: Context,
+  text: string,
+  x: number,
+  y: number,
+  weight: number,
+  maxWidth: number,
+  start: number,
+  min: number,
+  maxLines: number,
+  lineHeight: number,
+  color: string,
+): number {
+  const value = text.trim()
+  if (!value) return 0
+  let size = start
+  let lines: string[] = []
+  for (; size >= min; size -= 2) {
+    lines = wrapText(ctx, value, weight, size, maxWidth)
+    if (lines.length <= maxLines) break
+  }
+  if (size < min) size = min
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines)
+    const last = lines[maxLines - 1]
+    setFont(ctx, weight, size)
+    let truncated = last
+    while (truncated.length > 1 && ctx.measureText(`${truncated}…`).width > maxWidth) {
+      truncated = truncated.slice(0, -1)
+    }
+    lines[maxLines - 1] = `${truncated}…`
+  }
+  setFont(ctx, weight, size)
+  ctx.fillStyle = color
+  lines.forEach((line, index) => ctx.fillText(line, x, y + index * lineHeight))
+  return lines.length
 }
 
 function drawLabel(ctx: Context, text: string, x: number, y: number) {
@@ -139,7 +233,7 @@ export function drawTicket(
     ctx.drawImage(logo, x, cardY + 26, logoWidth, logoHeight)
     brandX = x + logoWidth + 14
   }
-  drawFitted(
+  const brandLines = drawAdaptive(
     ctx,
     (brand.name || 'Turnos').toUpperCase(),
     brandX,
@@ -148,13 +242,17 @@ export function drawTicket(
     x + maxWidth - brandX,
     30,
     18,
+    3,
+    32,
     palette.brand,
   )
+  const shift = brandLines >= 3 ? 60 : brandLines === 2 ? 34 : 0
+  const rowGap = brandLines >= 3 ? 80 : brandLines === 2 ? 85 : 100
   ctx.strokeStyle = COLORS.line
   ctx.lineWidth = 2
   ctx.beginPath()
-  ctx.moveTo(x, cardY + 76)
-  ctx.lineTo(x + maxWidth, cardY + 76)
+  ctx.moveTo(x, cardY + 76 + shift)
+  ctx.lineTo(x + maxWidth, cardY + 76 + shift)
   ctx.stroke()
 
   // Estado
@@ -162,7 +260,7 @@ export function drawTicket(
     ctx,
     STATUS_HEADLINES[appointment.status],
     x,
-    cardY + 130,
+    cardY + 130 + shift,
     700,
     maxWidth,
     46,
@@ -171,39 +269,43 @@ export function drawTicket(
   )
 
   // Fecha
-  drawLabel(ctx, 'FECHA', x, cardY + 190)
-  drawFitted(ctx, ticketDateLabel(appointment.date), x, cardY + 240, 700, maxWidth, 50, 34, COLORS.ink)
+  drawLabel(ctx, 'FECHA', x, cardY + 190 + shift)
+  drawFitted(ctx, ticketDateLabel(appointment.date), x, cardY + 240 + shift, 700, maxWidth, 50, 34, COLORS.ink)
 
   // Hora y duración
   setFont(ctx, 800, 150)
   ctx.fillStyle = palette.brandDark
-  ctx.fillText(appointment.start, x, cardY + 410)
+  ctx.fillText(appointment.start, x, cardY + 410 + shift)
   const timeWidth = ctx.measureText(appointment.start).width
-  drawText(ctx, 'hs', x + timeWidth + 18, cardY + 402, 600, 42, COLORS.muted)
-  drawText(ctx, `${appointment.duration} minutos`, x, cardY + 460, 500, 30, COLORS.muted)
+  drawText(ctx, 'hs', x + timeWidth + 18, cardY + 402 + shift, 600, 42, COLORS.muted)
+  drawText(ctx, `${appointment.duration} minutos`, x, cardY + 460 + shift, 500, 30, COLORS.muted)
 
   ctx.strokeStyle = COLORS.line
   ctx.beginPath()
-  ctx.moveTo(x, cardY + 500)
-  ctx.lineTo(x + maxWidth, cardY + 500)
+  ctx.moveTo(x, cardY + 500 + shift)
+  ctx.lineTo(x + maxWidth, cardY + 500 + shift)
   ctx.stroke()
 
   // Datos del turno
-  drawLabel(ctx, 'PACIENTE', x, cardY + 540)
-  drawFitted(ctx, appointment.patientName, x, cardY + 580, 600, maxWidth, 42, 30, COLORS.ink)
+  const patientY = cardY + 540 + shift
+  drawLabel(ctx, 'PACIENTE', x, patientY)
+  drawFitted(ctx, appointment.patientName, x, patientY + 40, 600, maxWidth, 42, 30, COLORS.ink)
 
-  drawLabel(ctx, 'PROFESIONAL', x, cardY + 640)
-  drawFitted(ctx, appointment.professionalName, x, cardY + 680, 600, maxWidth, 42, 30, COLORS.ink)
+  const professionalY = patientY + rowGap
+  drawLabel(ctx, 'PROFESIONAL', x, professionalY)
+  drawFitted(ctx, appointment.professionalName, x, professionalY + 40, 600, maxWidth, 42, 30, COLORS.ink)
 
-  drawLabel(ctx, 'PRÁCTICA', x, cardY + 740)
-  drawFitted(ctx, appointment.serviceName, x, cardY + 780, 600, maxWidth, 42, 30, COLORS.ink)
+  const serviceY = professionalY + rowGap
+  drawLabel(ctx, 'PRÁCTICA', x, serviceY)
+  drawFitted(ctx, appointment.serviceName, x, serviceY + 40, 600, maxWidth, 42, 30, COLORS.ink)
 
-  drawLabel(ctx, 'LUGAR', x, cardY + 840)
+  const placeY = serviceY + rowGap
+  drawLabel(ctx, 'LUGAR', x, placeY)
   drawFitted(
     ctx,
     `${appointment.locationName} · ${appointment.roomName}`,
     x,
-    cardY + 880,
+    placeY + 40,
     600,
     maxWidth,
     40,

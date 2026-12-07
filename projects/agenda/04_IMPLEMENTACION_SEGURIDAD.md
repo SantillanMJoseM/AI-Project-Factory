@@ -233,10 +233,11 @@ En `server/app.ts` se agregan:
 
 ## 9. Pendientes de seguridad
 
-- Rate limit en memoria; si se escala a varias instancias, mover al proxy o a un
-  store compartido.
-- No hay token CSRF explícito; se apoya en `SameSite=Lax` + validación de
-  Origin. Evaluar token si se agregan integraciones.
+- Rate limit en memoria con máximo de claves y limpieza de vencidas; si se
+  escala a varias instancias, mover al proxy o a un store compartido.
+- CSRF explícito en mutaciones admin: cookie `agenda_csrf` + header
+  `x-csrf-token`, con pruebas negativas y positivas. El logout no exige token
+  (riesgo bajo de cierre de sesión forzado).
 - No hay RBAC ni rol de profesional.
 - La lista de espera no tiene conversión automática ni vínculo con turnos.
 - El circuito de estados sigue sin máquina de transiciones.

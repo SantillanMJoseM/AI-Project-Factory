@@ -13,7 +13,7 @@ import {
 } from '../src/shared/logic'
 import type { AgendaException, AppointmentStatus, Block } from '../src/shared/types'
 import { BLOCKING_STATUSES } from '../src/shared/types'
-import { LoginLimiter, passwordProblem, verifyPassword, hashPassword, hashToken } from './auth'
+import { LoginLimiter, passwordProblem, verifyPassword, hashPassword, hashToken, csrfToken } from './auth'
 import { validateCrud, ValidationError, type CrudPath } from './validation'
 import {
   BrandError,
@@ -36,6 +36,7 @@ import {
 import { vertical } from './verticals/consultorios'
 
 export const SESSION_COOKIE = 'agenda_session'
+export const CSRF_COOKIE = 'agenda_csrf'
 const SESSION_HOURS = 12
 
 export interface AppOptions {
@@ -378,7 +379,7 @@ export function createApp(db: Db, options: AppOptions): express.Express {
       db.prepare('DELETE FROM sessions WHERE token = ?').run(tokenHash)
       return null
     }
-    return session
+    return { ...session, csrf: csrfToken(token) }
   }
 
   function requireAdmin(req: Request, res: Response, next: NextFunction): void {
@@ -390,6 +391,18 @@ export function createApp(db: Db, options: AppOptions): express.Express {
     if (user.mustChange && req.path !== '/api/auth/change-password') {
       res.status(403).json({ error: 'change_password_required' })
       return
+    }
+    const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+    if (
+      mutating &&
+      (req.path.startsWith('/api/admin') || req.path === '/api/auth/change-password')
+    ) {
+      const header = String(req.headers['x-csrf-token'] ?? '')
+      const cookie = cookieValue(req, CSRF_COOKIE)
+      if (!header || !cookie || header !== cookie || header !== user.csrf) {
+        res.status(403).json({ error: 'Token CSRF inválido' })
+        return
+      }
     }
     ;(req as Request & { user?: Row }).user = user
     next()
@@ -661,6 +674,13 @@ export function createApp(db: Db, options: AppOptions): express.Express {
       maxAge: SESSION_HOURS * 3600_000,
       path: '/',
     })
+    res.cookie(CSRF_COOKIE, csrfToken(token), {
+      httpOnly: false,
+      sameSite: 'lax',
+      secure: req.secure,
+      maxAge: SESSION_HOURS * 3600_000,
+      path: '/',
+    })
     audit(db, user.id, 'login', 'user', user.id)
     res.json({
       user: { id: user.id, username: user.username, mustChange: Boolean(user.must_change) },
@@ -671,6 +691,7 @@ export function createApp(db: Db, options: AppOptions): express.Express {
     const token = cookieValue(req, SESSION_COOKIE)
     if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(hashToken(token))
     res.clearCookie(SESSION_COOKIE, { path: '/' })
+    res.clearCookie(CSRF_COOKIE, { path: '/' })
     res.json({ ok: true })
   })
 

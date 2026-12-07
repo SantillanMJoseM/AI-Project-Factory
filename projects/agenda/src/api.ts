@@ -8,13 +8,16 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    headers: {
-      ...(init?.body ? { 'content-type': 'application/json' } : {}),
-      ...init?.headers,
-    },
-  })
+  const method = (init?.method ?? 'GET').toUpperCase()
+  const headers: Record<string, string> = {
+    ...(init?.body ? { 'content-type': 'application/json' } : {}),
+    ...(init?.headers as Record<string, string> | undefined),
+  }
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    const match = document.cookie.match(/(?:^|;\s*)agenda_csrf=([^;]+)/)
+    if (match) headers['x-csrf-token'] = decodeURIComponent(match[1])
+  }
+  const response = await fetch(path, { ...init, headers })
   const text = await response.text()
   const body = text ? JSON.parse(text) : null
   if (!response.ok) {

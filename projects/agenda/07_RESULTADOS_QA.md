@@ -13,7 +13,7 @@ real ni el volumen `./data`.
 | Comando | Resultado |
 |---|---|
 | `npx tsc --noEmit` | Pasa, sin errores |
-| `npx vitest run` | **81 tests, 7 archivos, todos pasan** |
+| `npx vitest run` | **92 tests, 8 archivos, todos pasan** |
 | `npm run build` | Pasa; `dist/assets/index-*.js` y CSS generados |
 | `npm audit --omit=dev` | 0 vulnerabilidades de producción |
 | `bash -n install.sh update.sh` | Sintaxis OK |
@@ -167,8 +167,8 @@ El backup se genera con `VACUUM INTO` antes de aplicar migraciones.
 | Riesgo | Nivel | Nota |
 |---|---|---|
 | Sin prueba visual en navegador | Medio | Puede haber detalles de espaciado o foco en móvil |
-| Rate limit en memoria | Medio | Se reinicia con el proceso; no se comparte entre instancias |
-| Sin CSRF token explícito | Medio | SameSite=Lax + validación de Origin |
+| Rate limit en memoria | Bajo | Tiene máximo de claves y limpieza; no se comparte entre instancias |
+| CSRF | Bajo | Token explícito en cookie/header + SameSite/Origin |
 | Circuito de estados libre | Medio | El admin puede saltar estados; no hay máquina de transiciones |
 | Lista de espera manual | Bajo | No se convierte automáticamente en turno |
 | Integraciones ausentes | Bajo | Fuera de alcance declarado |

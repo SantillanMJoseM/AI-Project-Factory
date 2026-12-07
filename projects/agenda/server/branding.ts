@@ -110,6 +110,7 @@ function jpegSize(buffer: Buffer): { width: number; height: number } | null {
     const isStartOfFrame =
       marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)
     if (isStartOfFrame) {
+      if (length < 7) return null
       return { height: buffer.readUInt16BE(index + 5), width: buffer.readUInt16BE(index + 7) }
     }
     index += 2 + length
@@ -131,7 +132,12 @@ export function parseImageDataUrl(dataUrl: string): ParsedImage {
   const buffer = Buffer.from(match[2].replace(/\s/g, ''), 'base64')
   if (!buffer.length) throw new BrandError('La imagen está vacía')
   if (buffer.length > 512 * 1024) throw new BrandError('La imagen no puede superar 512 KB')
-  const size = mime === 'image/png' ? pngSize(buffer) : jpegSize(buffer)
+  let size: { width: number; height: number } | null
+  try {
+    size = mime === 'image/png' ? pngSize(buffer) : jpegSize(buffer)
+  } catch {
+    throw new BrandError('No se pudieron leer las dimensiones de la imagen')
+  }
   if (!size) throw new BrandError('No se pudieron leer las dimensiones de la imagen')
   if (size.width < 16 || size.height < 16 || size.width > 2000 || size.height > 2000) {
     throw new BrandError('La imagen debe medir entre 16 y 2000 píxeles por lado')

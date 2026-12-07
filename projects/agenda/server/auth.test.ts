@@ -45,4 +45,23 @@ describe('LoginLimiter', () => {
     now += 61_000
     expect(limiter.blocked('ip|admin')).toBe(false)
   })
+
+  it('limita la cantidad de claves almacenadas', () => {
+    const bounded = new LoginLimiter(5, 60_000, () => now, 2)
+    bounded.fail('a')
+    bounded.fail('b')
+    bounded.fail('c')
+    expect(bounded.size).toBeLessThanOrEqual(2)
+    expect(bounded.blocked('a')).toBe(false)
+  })
+
+  it('limpia claves vencidas antes de expulsar las nuevas', () => {
+    let clock = 1_000_000
+    const bounded = new LoginLimiter(5, 1_000, () => clock, 1)
+    bounded.fail('vieja')
+    clock += 2_000
+    bounded.fail('nueva')
+    expect(bounded.size).toBe(1)
+    expect(bounded.blocked('nueva')).toBe(false)
+  })
 })

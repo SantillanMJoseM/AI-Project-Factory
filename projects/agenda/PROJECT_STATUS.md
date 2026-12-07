@@ -11,14 +11,15 @@
 
 ## Verificado
 
-- 81 tests pasan (`npm test`): lógica, imagen, seed, auth, seguridad, CRUD,
+- 92 tests pasan (`npm test`): lógica, imagen, seed, auth, seguridad, CRUD,
   migraciones, branding y API.
 - `npm run build` pasa (typecheck + Vite).
 - `npm audit --omit=dev` reporta 0 vulnerabilidades.
 - Código de turno de 10 caracteres; consulta y cancelación con últimos 4 dígitos
   del teléfono; vista pública enmascarada y sin teléfono.
-- Rate limit de lectura y escritura; `trust proxy` explícito; Host real;
-  sesiones hasheadas; cabeceras de seguridad y CSP.
+- Rate limit de lectura y escritura con máximo de claves y limpieza de vencidas;
+  `trust proxy` explícito; Host real; sesiones hasheadas; CSRF en mutaciones
+  admin; cabeceras de seguridad y CSP.
 - Migraciones versionadas (4 y 5) con backup previo; probado sobre una base
   existente y una nueva.
 - CRUD admin validado: horarios, duraciones, relaciones y solapamientos;

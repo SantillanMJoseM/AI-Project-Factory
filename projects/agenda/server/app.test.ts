@@ -65,17 +65,24 @@ async function login(password = 'Demo1234!') {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ username: 'admin', password }),
   })
-  const cookie = response.headers.getSetCookie()[0]?.split(';')[0] ?? ''
-  return { response, cookie }
+  const setCookies = response.headers.getSetCookie()
+  const cookie = setCookies.map((value) => value.split(';')[0]).join('; ')
+  const csrf =
+    setCookies
+      .find((value) => value.startsWith('agenda_csrf='))
+      ?.split(';')[0]
+      ?.split('=')[1] ?? ''
+  return { response, cookie, csrf }
 }
 
 async function adminRequest(method: string, path: string, body?: unknown) {
-  const { cookie } = await login()
+  const { cookie, csrf } = await login()
   return fetch(`${base}${path}`, {
     method,
     headers: {
       ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
       cookie,
+      'x-csrf-token': csrf,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
@@ -161,7 +168,7 @@ describe('admin auth', () => {
     const { response, cookie } = await login()
     expect(response.status).toBe(200)
     expect(cookie).toContain('agenda_session=')
-    const raw = cookie.split('=')[1]
+    const raw = cookie.match(/agenda_session=([^;]+)/)?.[1] ?? ''
     const stored = db.prepare('SELECT token FROM sessions').get() as { token: string }
     expect(stored.token).toBe(hashToken(raw))
     expect(stored.token).not.toBe(raw)
@@ -181,16 +188,46 @@ describe('admin auth', () => {
     expect(response.status).toBe(429)
   })
 
+  it('rejects admin mutations without a CSRF token', async () => {
+    const { cookie } = await login()
+    const response = await fetch(`${base}/api/admin/schedules`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ professionalId: 5, weekday: 1, start: '09:00', end: '10:00' }),
+    })
+    expect(response.status).toBe(403)
+  })
+
+  it('rejects admin mutations with a wrong CSRF token', async () => {
+    const { cookie } = await login()
+    const response = await fetch(`${base}/api/admin/schedules`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie, 'x-csrf-token': 'incorrecto' },
+      body: JSON.stringify({ professionalId: 5, weekday: 1, start: '09:00', end: '10:00' }),
+    })
+    expect(response.status).toBe(403)
+  })
+
+  it('accepts admin mutations with the CSRF token', async () => {
+    const { cookie, csrf } = await login()
+    const response = await fetch(`${base}/api/admin/schedules`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie, 'x-csrf-token': csrf },
+      body: JSON.stringify({ professionalId: 5, weekday: 1, start: '09:00', end: '10:00' }),
+    })
+    expect(response.status).toBe(201)
+  })
+
   it('forces the password change before serving admin data', async () => {
     db.prepare('UPDATE users SET must_change = 1').run()
-    const { response, cookie } = await login()
+    const { response, cookie, csrf } = await login()
     expect(response.status).toBe(200)
     const blocked = await fetch(`${base}/api/admin/dashboard`, { headers: { cookie } })
     expect(blocked.status).toBe(403)
 
     const changed = await fetch(`${base}/api/auth/change-password`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie },
+      headers: { 'content-type': 'application/json', cookie, 'x-csrf-token': csrf },
       body: JSON.stringify({ currentPassword: 'Demo1234!', newPassword: 'NuevaClave123!' }),
     })
     expect(changed.status).toBe(200)

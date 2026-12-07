@@ -12,7 +12,7 @@ Cada establecimiento usa una **instancia independiente**: su propia base
 multi-tenant.
 
 - Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
-- Release: `consultorios-v0.2.0`.
+- Release: `consultorios-v0.2.0` (preparada; tag pendiente).
 
 ## Qué incluye
 
@@ -72,6 +72,10 @@ actualiza si Docker es anterior a 20.10 o Compose a 2.0, y pide confirmación
 
 ### Debian 13: primera instalación
 
+> La release `v0.2.0` está preparada y validada, pero todavía no tiene tag ni
+> release publicada. Hasta que se publique, usá `main` o el commit validado;
+> no ejecutes `git checkout consultorios-v0.2.0` porque el tag no existe.
+
 El repositorio es privado, así que el clon requiere `gh` autenticado. Como
 `root` (o con `sudo` delante de `apt-get`):
 
@@ -82,7 +86,7 @@ gh auth login                 # device code en https://github.com/login/device
 gh auth setup-git             # credencial para los git fetch posteriores
 gh repo clone SantillanMJoseM/agenda ~/agenda
 cd ~/agenda
-git checkout consultorios-v0.2.0
+git checkout main
 ./install.sh demo
 ```
 
@@ -184,7 +188,7 @@ cd ~/agenda
 cd ~
 gh repo clone SantillanMJoseM/agenda agenda-nueva
 cd agenda-nueva
-git checkout consultorios-v0.2.0
+git checkout main
 ```
 
 3. Copiá la configuración y los datos:
@@ -315,6 +319,23 @@ Si la demo se publica con Cloudflare Tunnel desde otra máquina, el túnel debe
 apuntar a `http://<host>:<HOST_PORT>` y `ALLOWED_HOSTS` debe incluir el dominio.
 El contenedor escucha en `0.0.0.0`.
 
+### Proxy confiable (`TRUST_PROXY`)
+
+Valores admitidos:
+
+- `loopback` (default): confía en un proxy que corre en el mismo host.
+- Una IP o CIDR, por ejemplo `172.18.0.2` o `172.18.0.0/16`: confía en ese
+  proxy/contenedor.
+- Un número de hops, por ejemplo `1`: solo si **todos** los proxies de esa cadena
+  son confiables.
+- Vacío o `false`: no confía en cabeceras reenviadas.
+- `true` **no** se acepta; se interpreta como `false` para evitar una
+  configuración abierta.
+
+Si el túnel o proxy está en otro contenedor, usá su IP/CIDR, no `loopback`. No
+uses `1` si la app está expuesta directamente a internet. El proxy debe
+sobrescribir `X-Forwarded-For` y `X-Forwarded-Host`, no solo agregarlos.
+
 ## Identidad institucional
 
 En el panel, pestaña **Identidad**, se configura sin recompilar:
@@ -372,7 +393,7 @@ genera una contraseña temporal en consola si no existe administrador.
 ## Pruebas
 
 ```bash
-npm test        # 81 tests: lógica, seguridad, identidad, migraciones y API
+npm test        # 92 tests: lógica, seguridad, identidad, migraciones y API
 npm run build   # typecheck + build de producción
 ```
 
@@ -422,14 +443,18 @@ configuración y seed en `server/verticals/`. La próxima vertical prevista es
   teléfono del paciente; no hay historial clínico ni diagnósticos.
 - El código de turno tiene 10 caracteres aleatorios (≈50 bits) y la consulta o
   cancelación requiere además los últimos 4 dígitos del teléfono.
-- La lectura pública tiene rate limit; también las escrituras y el login.
+- La lectura pública tiene rate limit; también las escrituras y el login. El
+  limitador tiene un máximo de claves y limpia entradas vencidas.
 - `TRUST_PROXY` es explícito (`loopback` por defecto); la allowlist usa el
   header `Host` real y no confía en `X-Forwarded-Host` de cualquier cliente.
 - Sesiones guardadas como hash SHA-256; las vencidas se limpian al abrir la base.
+- Mutaciones administrativas requieren un token CSRF (cookie + header
+  `x-csrf-token`) además de `SameSite=Lax` y la validación de Origin.
 - Cabeceras `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
   `Permissions-Policy` y CSP con `frame-ancestors 'none'`.
 - Migraciones versionadas con backup previo en `data/backups/`.
-- Cookies `httpOnly` + `SameSite=Lax`; HTTPS queda a cargo del proxy/túnel.
+- Cookie de sesión `httpOnly` + `SameSite=Lax`; la cookie CSRF es legible por el
+  frontend para enviar el header. HTTPS queda a cargo del proxy/túnel.
 - `update.sh` solo funciona en el clon independiente de agenda; aborta si
   detecta un monorepo, un remoto distinto o cambios locales versionados.
 - No hay envío de email/SMS/WhatsApp, cobros ni cuentas de pacientes.
