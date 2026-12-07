@@ -173,6 +173,9 @@ Despliegue: no realizado
 
 ## 9. Pendientes
 
+- Turnos existentes con teléfonos de menos de 10 dígitos no se encuentran por
+  búsqueda telefónica; la consulta por código sigue funcionando. No se migraron
+  datos ni se modificaron teléfonos almacenados.
 - Decidir si la búsqueda por teléfono requiere OTP o flujo de mostrador para
   producción.
 - Si crece el volumen, agregar columna normalizada indexada o tabla de teléfonos.
