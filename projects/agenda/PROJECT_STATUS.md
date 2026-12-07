@@ -16,6 +16,10 @@
 - Backup SQLite probado sobre una base sembrada.
 - Instalador probado con un Docker simulado: modos demo/real, elección de
   puerto, `.env`, backup, reset-admin y uninstall --purge.
+- Instalador probado además con Docker ausente, Docker 19.03 y Compose
+  compatible: instala lo faltante, no toca versiones compatibles y actualiza
+  solo ante conflicto.
+- URLs de descarga de Docker y Compose verificadas (HTTP 200).
 
 ## Pendiente / bloqueado
 

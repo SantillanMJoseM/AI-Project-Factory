@@ -29,16 +29,19 @@ historial clínico y no envía mensajes ni recordatorios.
 React + Vite + TypeScript · Express · better-sqlite3 · sesiones en base con
 cookie httpOnly · scrypt para contraseñas.
 
-## Instalación con Docker
+## Instalación
 
-Requisitos: Docker Engine y el plugin `docker compose` v2.
+Requisitos: Linux con `root` o `sudo` y conexión a internet. El instalador
+comprueba Docker Engine y el plugin Compose; si faltan los instala, y si ya
+existen versiones compatibles no los modifica.
 
 ```bash
 ./install.sh demo --domain agenda.jscompany.com.ar
 ```
 
 Eso construye la imagen, elige un puerto libre entre 8080 y 8099, escribe
-`.env`, levanta el contenedor y espera el healthcheck.
+`.env`, levanta el contenedor y espera el healthcheck. Si Docker es anterior a
+20.10 o Compose a 2.0, pide confirmación para actualizarlos (o usá `--yes`).
 
 ```bash
 ./install.sh real --domain agenda.jscompany.com.ar   # instalación privada
@@ -61,6 +64,10 @@ Eso construye la imagen, elige un puerto libre entre 8080 y 8099, escribe
 En modo real la contraseña se pasa al contenedor por archivo temporal y se borra
 al arrancar. Si se pierde, `./install.sh reset-admin` genera una temporal y la
 muestra en la consola.
+
+No se puede cambiar de modo sobre una base existente. Para pasar de demo a real
+(o al revés), hacé `./install.sh backup` y después
+`./install.sh uninstall --purge` antes de reinstalar.
 
 ### Configuración (`.env`)
 

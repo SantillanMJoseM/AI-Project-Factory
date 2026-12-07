@@ -28,6 +28,11 @@
 - **Hosts**: allowlist opcional por `ALLOWED_HOSTS`; vacío acepta cualquier
   Host. El instalador puede fijar el dominio con `--domain`.
 - **Sin mensajería ni datos clínicos**: decisión de alcance y privacidad.
+- **Dependencias del host**: `install.sh` instala Docker/Compose si faltan. Si
+  ya existen y cumplen los mínimos (Docker 20.10, Compose 2.0) no los toca; solo
+  actualiza ante un conflicto, pidiendo confirmación salvo `--yes`.
+- **Cambio de modo**: se bloquea sobre una base existente para no mezclar el
+  administrador demo con el real. Requiere backup y `uninstall --purge`.
 - **Release**: tag `consultorios-v0.1.0`; publicación desde
   `git subtree split --prefix=projects/agenda` para que el repositorio
   independiente no anide el `.git` del monorepo.
