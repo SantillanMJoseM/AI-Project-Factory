@@ -19,6 +19,8 @@ multi-tenant.
 - Reserva pública por especialidad → profesional → práctica → fecha → horario.
 - Código de turno de 10 caracteres para consultar y cancelar sin registrarse.
 - Consulta protegida con código + últimos 4 dígitos del teléfono.
+- Recuperación por teléfono: lista turnos próximos con datos mínimos y permite
+  abrir el turno completo.
 - Consulta de turno a pantalla completa, optimizada para móvil y personas
   mayores, con descarga del turno como imagen PNG de 1080×1350.
 - Identidad institucional configurable: nombre, logotipo, marca de agua,
@@ -393,7 +395,7 @@ genera una contraseña temporal en consola si no existe administrador.
 ## Pruebas
 
 ```bash
-npm test        # 92 tests: lógica, seguridad, identidad, migraciones y API
+npm test        # 98 tests: lógica, seguridad, identidad, migraciones y API
 npm run build   # typecheck + build de producción
 ```
 
@@ -427,6 +429,8 @@ configuración y seed en `server/verticals/`. La próxima vertical prevista es
 - `POST /api/public/appointments` → devuelve `code`
 - `GET /api/public/appointments/:code` → vista enmascarada, sin teléfono
 - `POST /api/public/appointments/lookup` → código + últimos 4 dígitos
+- `POST /api/public/appointments/by-phone` → teléfono completo; solo turnos
+  próximos y datos enmascarados
 - `POST /api/public/appointments/:code/cancel` → código + últimos 4 dígitos
 - `POST /api/public/waitlist`
 - `GET /api/public/branding/:kind` → logotipo o marca de agua
@@ -443,12 +447,15 @@ configuración y seed en `server/verticals/`. La próxima vertical prevista es
   teléfono del paciente; no hay historial clínico ni diagnósticos.
 - El código de turno tiene 10 caracteres aleatorios (≈50 bits) y la consulta o
   cancelación requiere además los últimos 4 dígitos del teléfono.
+- La búsqueda por teléfono es un factor de recuperación: devuelve solo turnos
+  próximos, nombre enmascarado y sin teléfono. Quien conozca el teléfono puede
+  ver los códigos; para producción evaluar OTP o atención presencial.
 - La lectura pública tiene rate limit; también las escrituras y el login. El
   limitador tiene un máximo de claves y limpia entradas vencidas.
 - `TRUST_PROXY` es explícito (`loopback` por defecto); la allowlist usa el
   header `Host` real y no confía en `X-Forwarded-Host` de cualquier cliente.
 - Sesiones guardadas como hash SHA-256; las vencidas se limpian al abrir la base.
-- Mutaciones administrativas requieren un token CSRF (cookie + header
+- Mutaciones administrativas y logout requieren un token CSRF (cookie + header
   `x-csrf-token`) además de `SameSite=Lax` y la validación de Origin.
 - Cabeceras `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
   `Permissions-Policy` y CSP con `frame-ancestors 'none'`.

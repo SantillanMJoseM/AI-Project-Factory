@@ -731,6 +731,57 @@ select:disabled {
   padding-top: 0.8rem;
 }
 
+.lookup-tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin-bottom: 0.8rem;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.lookup-tabs button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 0.5rem 0.6rem;
+  border-radius: 8px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.lookup-tabs button.active {
+  background: var(--surface);
+  color: var(--brand-dark);
+  box-shadow: var(--shadow-sm);
+}
+
+.lookup-form {
+  flex-wrap: wrap;
+}
+
+.phone-results {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.phone-results li {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0.7rem 0.8rem;
+  background: var(--surface-soft);
+}
+
+.phone-results p {
+  margin: 0.2rem 0;
+}
+
 /* ---------- Badges ---------- */
 
 .badge {

@@ -54,9 +54,13 @@ export function BookingPage({ config }: Props) {
   const [waitlistOpen, setWaitlistOpen] = useState(false)
   const [waitlistMessage, setWaitlistMessage] = useState<string | null>(null)
 
+  const [lookupMode, setLookupMode] = useState<'code' | 'phone'>('code')
   const [lookupCode, setLookupCode] = useState('')
+  const [lookupSuffix, setLookupSuffix] = useState('')
   const [lookupPhone, setLookupPhone] = useState('')
   const [lookup, setLookup] = useState<Appointment | null>(null)
+  const [phoneResults, setPhoneResults] = useState<Appointment[]>([])
+  const [phoneSearched, setPhoneSearched] = useState(false)
   const [lookupError, setLookupError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -179,10 +183,20 @@ export function BookingPage({ config }: Props) {
     event.preventDefault()
     setLookupError(null)
     setLookup(null)
+    setPhoneResults([])
+    setPhoneSearched(false)
     try {
+      if (lookupMode === 'phone') {
+        const found = await api.post<Appointment[]>('/api/public/appointments/by-phone', {
+          phone: lookupPhone,
+        })
+        setPhoneResults(found)
+        setPhoneSearched(true)
+        return
+      }
       const found = await api.post<Appointment>('/api/public/appointments/lookup', {
         code: lookupCode.trim().toUpperCase(),
-        phone: lookupPhone,
+        phone: lookupSuffix,
       })
       setLookup(found)
       setTicket(found)
@@ -191,11 +205,38 @@ export function BookingPage({ config }: Props) {
     }
   }
 
+  function changeLookupMode(mode: 'code' | 'phone') {
+    setLookupMode(mode)
+    setLookup(null)
+    setPhoneResults([])
+    setPhoneSearched(false)
+    setLookupError(null)
+    setTicket(null)
+  }
+
+  async function openPhoneResult(item: Appointment) {
+    const digits = lookupPhone.replace(/\D/g, '')
+    setLookupCode(item.code)
+    setLookupSuffix(digits.slice(-4))
+    setLookupMode('code')
+    setLookupError(null)
+    try {
+      const found = await api.post<Appointment>('/api/public/appointments/lookup', {
+        code: item.code,
+        phone: digits,
+      })
+      setLookup(found)
+      setTicket(found)
+    } catch (err) {
+      setLookupError(err instanceof ApiError ? err.message : 'No se pudo abrir el turno')
+    }
+  }
+
   async function cancelLookup() {
     if (!lookup) return
     if (!window.confirm(`¿Cancelar el turno ${lookup.code} del ${formatDateLong(lookup.date)} a las ${lookup.start}?`)) return
     try {
-      await api.post(`/api/public/appointments/${lookup.code}/cancel`, { phone: lookupPhone })
+      await api.post(`/api/public/appointments/${lookup.code}/cancel`, { phone: lookupSuffix })
       setLookup({ ...lookup, status: 'cancelada' })
     } catch (err) {
       setLookupError(err instanceof ApiError ? err.message : 'No se pudo cancelar')
@@ -432,27 +473,86 @@ export function BookingPage({ config }: Props) {
           <aside className="stack">
             <div className="card" id="consultar">
               <h2>Consultar mi turno</h2>
-              <form className="inline-form" onSubmit={searchLookup}>
-                <Field label="Código de turno">
-                  <input
-                    placeholder="TUR-XXXXXXXXXX"
-                    value={lookupCode}
-                    onChange={(event) => setLookupCode(event.target.value.toUpperCase())}
-                  />
-                </Field>
-                <Field label="Últimos 4 dígitos del teléfono">
-                  <input
-                    inputMode="numeric"
-                    autoComplete="tel"
-                    placeholder="0101"
-                    maxLength={4}
-                    value={lookupPhone}
-                    onChange={(event) => setLookupPhone(event.target.value.replace(/\D/g, ''))}
-                  />
-                </Field>
+              <div className="lookup-tabs" role="tablist" aria-label="Buscar turno por">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={lookupMode === 'code'}
+                  className={lookupMode === 'code' ? 'active' : ''}
+                  onClick={() => changeLookupMode('code')}
+                >
+                  Por código
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={lookupMode === 'phone'}
+                  className={lookupMode === 'phone' ? 'active' : ''}
+                  onClick={() => changeLookupMode('phone')}
+                >
+                  Por teléfono
+                </button>
+              </div>
+              <form className="inline-form lookup-form" onSubmit={searchLookup}>
+                {lookupMode === 'code' ? (
+                  <>
+                    <Field label="Código de turno">
+                      <input
+                        placeholder="TUR-XXXXXXXXXX"
+                        value={lookupCode}
+                        onChange={(event) => setLookupCode(event.target.value.toUpperCase())}
+                      />
+                    </Field>
+                    <Field label="Últimos 4 dígitos del teléfono">
+                      <input
+                        inputMode="numeric"
+                        autoComplete="tel"
+                        placeholder="0101"
+                        maxLength={4}
+                        value={lookupSuffix}
+                        onChange={(event) => setLookupSuffix(event.target.value.replace(/\D/g, ''))}
+                      />
+                    </Field>
+                  </>
+                ) : (
+                  <Field label="Teléfono usado al reservar">
+                    <input
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder="351 555 0101"
+                      value={lookupPhone}
+                      onChange={(event) => setLookupPhone(event.target.value)}
+                    />
+                  </Field>
+                )}
                 <button className="button" type="submit">Buscar</button>
               </form>
               <ErrorBox error={lookupError} />
+              {lookupMode === 'phone' && phoneSearched && phoneResults.length === 0 && !lookupError && (
+                <p className="notice">No encontramos turnos próximos con ese teléfono.</p>
+              )}
+              {lookupMode === 'phone' && phoneResults.length > 0 && (
+                <div className="lookup-result">
+                  <p className="muted small">Turnos próximos encontrados:</p>
+                  <ul className="phone-results">
+                    {phoneResults.map((item) => (
+                      <li key={item.code}>
+                        <div className="row-between">
+                          <strong>{item.code}</strong>
+                          <StatusBadge status={item.status} />
+                        </div>
+                        <p>{formatDateLong(item.date)} · {item.start} hs</p>
+                        <p className="muted">{item.professionalName} · {item.serviceName}</p>
+                        <p className="muted small">{item.patientName}</p>
+                        <button className="button small" type="button" onClick={() => openPhoneResult(item)}>
+                          Ver turno completo
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {lookup && (
                 <div className="lookup-result">
                   <div className="row-between">

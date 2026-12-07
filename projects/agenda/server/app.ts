@@ -592,6 +592,25 @@ export function createApp(db: Db, options: AppOptions): express.Express {
     res.json(publicAppointment(appointment, true))
   })
 
+  app.post('/api/public/appointments/by-phone', rateLimitReads, (req, res) => {
+    const phone = normalizePhone(String((req.body ?? {}).phone ?? ''))
+    if (phone.length < 6) {
+      res.status(400).json({ error: 'Ingresá un teléfono válido' })
+      return
+    }
+    const rows = db
+      .prepare(
+        `${APPOINTMENT_SELECT} WHERE a.date >= ? AND a.status IN ('pendiente','confirmada')
+         ORDER BY a.date, a.start_time LIMIT 500`,
+      )
+      .all(today()) as Row[]
+    const matches = rows
+      .filter((row) => normalizePhone(String(row.patientPhone)) === phone)
+      .slice(0, 20)
+      .map((row) => publicAppointment(row, false))
+    res.json(matches)
+  })
+
   app.post('/api/public/appointments/:code/cancel', rateLimitWrites, (req, res) => {
     const body = req.body ?? {}
     const phone = String(body.phone ?? '')
@@ -689,7 +708,18 @@ export function createApp(db: Db, options: AppOptions): express.Express {
 
   app.post('/api/auth/logout', (req, res) => {
     const token = cookieValue(req, SESSION_COOKIE)
-    if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(hashToken(token))
+    if (token) {
+      const user = currentUser(req)
+      if (user) {
+        const header = String(req.headers['x-csrf-token'] ?? '')
+        const cookie = cookieValue(req, CSRF_COOKIE)
+        if (!header || !cookie || header !== cookie || header !== user.csrf) {
+          res.status(403).json({ error: 'Token CSRF inválido' })
+          return
+        }
+      }
+      db.prepare('DELETE FROM sessions WHERE token = ?').run(hashToken(token))
+    }
     res.clearCookie(SESSION_COOKIE, { path: '/' })
     res.clearCookie(CSRF_COOKIE, { path: '/' })
     res.json({ ok: true })

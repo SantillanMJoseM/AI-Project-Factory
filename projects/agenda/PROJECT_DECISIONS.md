@@ -79,6 +79,13 @@
   locales; aborta sin tocar archivos si no es el clon independiente.
 - **Contenedor**: si se instala como root se usa UID/GID 1000 y se ajusta el
   volumen; no se ejecuta la app como root.
+- **Búsqueda por teléfono**: además del código, el paciente puede buscar turnos
+  próximos con el teléfono usado al reservar. La respuesta es una lista con
+  código, fecha, hora, profesional y estado, con nombre enmascarado y sin
+  teléfono; rate limit. Es un factor de recuperación, no una autenticación
+  fuerte: para producción evaluar OTP o atención presencial.
+- **CSRF**: token derivado de la sesión, cookie `agenda_csrf` y header
+  `x-csrf-token` en mutaciones admin y logout. Se mantiene SameSite/Origin.
 - **Release**: tag `consultorios-v0.2.0`; publicación desde
   `git subtree split --prefix=projects/agenda` para que el repositorio
   independiente no anide el `.git` del monorepo.

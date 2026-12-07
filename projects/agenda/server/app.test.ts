@@ -138,6 +138,38 @@ describe('public booking', () => {
     expect(cancel.status).toBe(404)
   })
 
+  it('finds upcoming appointments by the full phone without exposing the phone', async () => {
+    const created = (await (await book({ start: '10:00' })).json()) as any
+    const response = await fetch(`${base}/api/public/appointments/by-phone`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone: '555 9999' }),
+    })
+    expect(response.status).toBe(200)
+    const rows = (await response.json()) as any[]
+    const match = rows.find((row) => row.code === created.code)
+    expect(match).toBeTruthy()
+    expect(match.patientPhone).toBe('')
+    expect(match.patientName).toBe('Paciente P.')
+  })
+
+  it('returns an empty list for an unknown phone and rejects incomplete phones', async () => {
+    const unknown = await fetch(`${base}/api/public/appointments/by-phone`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone: '555 0000' }),
+    })
+    expect(unknown.status).toBe(200)
+    expect(await unknown.json()).toEqual([])
+
+    const incomplete = await fetch(`${base}/api/public/appointments/by-phone`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone: '123' }),
+    })
+    expect(incomplete.status).toBe(400)
+  })
+
   it('cancels a booking and frees the slot', async () => {
     const { body } = await availability(1, 1, '2026-12-08')
     const start = body.slots[0]
@@ -155,6 +187,37 @@ describe('public booking', () => {
   it('rejects a slot outside the professional schedule', async () => {
     const response = await book({ professionalId: 3, serviceId: 5, start: '09:00' })
     expect(response.status).toBe(409)
+  })
+
+  it('allows only one of two simultaneous bookings for the same slot', async () => {
+    const { body } = await availability(1, 1, '2026-12-08')
+    const start = body.slots[0]
+    const responses = await Promise.all([book({ start }), book({ start })])
+    const statuses = responses.map((response) => response.status).sort()
+    expect(statuses).toEqual([201, 409])
+  })
+
+  it('rejects incomplete patient data', async () => {
+    const response = await book({ patientName: '', patientPhone: '' })
+    expect(response.status).toBe(409)
+  })
+
+  it('registers a waitlist request and exposes it to the admin', async () => {
+    const response = await fetch(`${base}/api/public/waitlist`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        patientName: 'Paciente Espera',
+        patientPhone: '555-0001',
+        professionalId: 1,
+        desiredDate: '2026-12-08',
+      }),
+    })
+    expect(response.status).toBe(201)
+    const admin = await adminRequest('GET', '/api/admin/waitlist')
+    expect(admin.status).toBe(200)
+    const rows = (await admin.json()) as any[]
+    expect(rows.some((row) => row.patientName === 'Paciente Espera')).toBe(true)
   })
 })
 
@@ -216,6 +279,24 @@ describe('admin auth', () => {
       body: JSON.stringify({ professionalId: 5, weekday: 1, start: '09:00', end: '10:00' }),
     })
     expect(response.status).toBe(201)
+  })
+
+  it('rejects logout without CSRF and accepts it with the token', async () => {
+    const { cookie, csrf } = await login()
+    const without = await fetch(`${base}/api/auth/logout`, {
+      method: 'POST',
+      headers: { cookie },
+    })
+    expect(without.status).toBe(403)
+
+    const withToken = await fetch(`${base}/api/auth/logout`, {
+      method: 'POST',
+      headers: { cookie, 'x-csrf-token': csrf },
+    })
+    expect(withToken.status).toBe(200)
+
+    const me = await fetch(`${base}/api/auth/me`, { headers: { cookie } })
+    expect(me.status).toBe(401)
   })
 
   it('forces the password change before serving admin data', async () => {
