@@ -8,7 +8,7 @@ Proyecto demostrativo de **JSCompany**. Usa datos ficticios, no contiene
 historial clínico y no envía mensajes ni recordatorios.
 
 - Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
-- Release: `consultorios-v0.1.0`.
+- Release: `consultorios-v0.1.1`.
 
 ## Qué incluye
 

@@ -1,6 +1,6 @@
 # Estado — Agenda Consultorios
 
-- Estado: release `consultorios-v0.1.0` publicado como repositorio privado:
+- Estado: release `consultorios-v0.1.1` publicada como repositorio privado:
   https://github.com/SantillanMJoseM/agenda
 - Stack: React + Vite + TypeScript, Express, better-sqlite3, un contenedor.
 - Datos: SQLite en `./data`, solo ficticios.

@@ -33,6 +33,6 @@
   actualiza ante un conflicto, pidiendo confirmación salvo `--yes`.
 - **Cambio de modo**: se bloquea sobre una base existente para no mezclar el
   administrador demo con el real. Requiere backup y `uninstall --purge`.
-- **Release**: tag `consultorios-v0.1.0`; publicación desde
+- **Release**: tag `consultorios-v0.1.1`; publicación desde
   `git subtree split --prefix=projects/agenda` para que el repositorio
   independiente no anide el `.git` del monorepo.
