@@ -8,14 +8,15 @@ Proyecto demostrativo de **JSCompany**. Usa datos ficticios, no contiene
 historial clínico y no envía mensajes ni recordatorios.
 
 - Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
-- Release: `consultorios-v0.1.6`.
+- Release: `consultorios-v0.1.7`.
 
 ## Qué incluye
 
 - Reserva pública por especialidad → profesional → práctica → fecha → horario.
 - Código de turno (`TUR-XXXX`) para consultar y cancelar sin registrarse.
-- Consulta de turno a pantalla completa, optimizada para móvil, con descarga
-  `.ics` para agregar el turno al calendario del teléfono o la computadora.
+- Consulta de turno a pantalla completa, optimizada para móvil y personas
+  mayores, con descarga del turno como imagen PNG de 1080×1350 para guardar o
+  mostrar en la recepción.
 - Lista de espera cuando no hay disponibilidad.
 - Panel administrador con login, dashboard, agenda diaria por profesional,
   turnos, configuración, lista de espera y auditoría.
@@ -30,6 +31,21 @@ historial clínico y no envía mensajes ni recordatorios.
 
 React + Vite + TypeScript · Express · better-sqlite3 · sesiones en base con
 cookie httpOnly · scrypt para contraseñas.
+
+## Diseño y accesibilidad
+
+- No se agrega una biblioteca de componentes (shadcn/MUI/Radix): el proyecto ya
+  tiene tokens, botones, tarjetas y modal propios, y mezclarlos obligaría a
+  reescribir estilos o duplicar el sistema. La descarga de imagen usa Canvas
+  nativo, sin dependencias nuevas.
+- La vista del turno usa fondo cálido (`#f4f2ec`), tarjetas claras y un único
+  acento teal. Busca alto contraste sin brillo agresivo, para reducir cansancio
+  visual.
+- Jerarquía para lectura rápida: fecha completa en palabras, hora y código muy
+  grandes, una sola acción principal ("Descargar imagen del turno") y botones de
+  54 px.
+- La imagen descargada replica la misma paleta y jerarquía en un PNG de
+  1080×1350, con textos de 26 a 150 px y sin datos de contacto.
 
 ## Instalación
 
@@ -55,7 +71,7 @@ gh auth login                 # device code en https://github.com/login/device
 gh auth setup-git             # credencial para los git fetch posteriores
 gh repo clone SantillanMJoseM/agenda ~/agenda
 cd ~/agenda
-git checkout consultorios-v0.1.6
+git checkout consultorios-v0.1.7
 ./install.sh demo
 ```
 
@@ -130,7 +146,7 @@ docker compose logs --tail=100 agenda
 Para volver a un release anterior:
 
 ```bash
-git checkout -f consultorios-v0.1.5
+git checkout -f consultorios-v0.1.6
 ./install.sh demo
 ```
 
@@ -157,7 +173,7 @@ cd ~/agenda
 cd ~
 gh repo clone SantillanMJoseM/agenda agenda-nueva
 cd agenda-nueva
-git checkout consultorios-v0.1.6
+git checkout consultorios-v0.1.7
 ```
 
 3. Copiá la configuración y los datos:
@@ -308,7 +324,7 @@ genera una contraseña temporal en consola si no existe administrador.
 ## Pruebas
 
 ```bash
-npm test        # 68 tests: lógica, ICS, seed, auth y API
+npm test        # 63 tests: lógica, imagen del turno, seed, auth y API
 npm run build   # typecheck + build de producción
 ```
 

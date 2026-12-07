@@ -1,6 +1,6 @@
 # Estado — Agenda Consultorios
 
-- Estado: release `consultorios-v0.1.6` publicada como repositorio privado:
+- Estado: release `consultorios-v0.1.7` publicada como repositorio privado:
   https://github.com/SantillanMJoseM/agenda
 - Destino de despliegue: Debian 13 (Trixie) con systemd.
 - Stack: React + Vite + TypeScript, Express, better-sqlite3, un contenedor.
@@ -10,12 +10,13 @@
 
 ## Verificado
 
-- 68 tests pasan (`npm test`): lógica compartida, ICS, seed, auth y API.
+- 63 tests pasan (`npm test`): lógica compartida, imagen del turno, seed, auth y
+  API.
 - `npm run build` pasa (typecheck + Vite).
-- Turno a pantalla completa con descarga `.ics`: generación validada por tests
-  unitarios (zona horaria, escapado y nombre de archivo). No se pudo ejecutar el
-  navegador en este host por bibliotecas del sistema faltantes; la verificación
-  visual queda para el servidor o una máquina con navegador.
+- Turno a pantalla completa con descarga PNG: el lienzo 1080×1350 se renderizó
+  con Canvas de Node y se revisaron casos normales y textos largos sin
+  desbordes. La verificación en navegador real queda pendiente por bibliotecas
+  del sistema faltantes en este host.
 - Servidor manual en modo demo y real: healthcheck, login, cambio obligatorio y
   consumo del archivo de contraseña inicial verificados con `curl`.
 - Backup SQLite probado sobre una base sembrada.
@@ -54,7 +55,7 @@ cd ~/agenda
 ./update.sh
 ```
 
-Si es la primera instalación, clonar el tag `consultorios-v0.1.6` y ejecutar
+Si es la primera instalación, clonar el tag `consultorios-v0.1.7` y ejecutar
 `./install.sh demo` (pregunta dominio y detecta la IP local).
 
 Verificar reserva pública, código de turno, login admin, agenda y healthcheck.

@@ -50,11 +50,14 @@
 - **UI del turno**: se reutiliza el modal y los tokens CSS existentes en lugar
   de introducir shadcn/MUI/Radix, que exigirían Tailwind o reescribir el sistema
   visual actual para un solo diálogo. La vista ocupa `100dvh`, usa acciones
-  sticky con `safe-area-inset-bottom` y `.ics` generado en el cliente: sin
-  dependencias nuevas ni cambios de backend.
+  sticky con `safe-area-inset-bottom` y descarga un PNG 1080×1350 generado con
+  Canvas nativo: sin dependencias nuevas ni cambios de backend.
+- **Legibilidad**: fondo cálido, alto contraste, fecha completa en palabras, hora
+  y código grandes, una sola acción principal y botones de 54 px para personas
+  mayores. La imagen replica la misma jerarquía y no incluye el teléfono.
 - **Actualización alternativa**: reclonar en `~/agenda-nueva`, copiar `.env` y
   `./data`, bajar el contenedor viejo y reemplazar el directorio. Se documenta
   para fallos de autenticación o árbol sucio; no requiere un script nuevo.
-- **Release**: tag `consultorios-v0.1.6`; publicación desde
+- **Release**: tag `consultorios-v0.1.7`; publicación desde
   `git subtree split --prefix=projects/agenda` para que el repositorio
   independiente no anide el `.git` del monorepo.

@@ -8,26 +8,12 @@ import type {
   Service,
   Appointment,
 } from '../types'
-import { STATUS_LABELS } from '../types'
+import { STATUS_HEADLINES, STATUS_LABELS } from '../types'
 import { ErrorBox, Field, Loading, Modal, StatusBadge, dateInTz, formatDateLong, moneyDuration } from '../ui'
-import { appointmentIcs, icsFilename } from '../ics'
+import { downloadTicketImage } from '../ticket-image'
 
 interface Props {
   config: Config
-}
-
-function downloadIcs(appointment: Appointment, timezone: string) {
-  const blob = new Blob([appointmentIcs(appointment, timezone)], {
-    type: 'text/calendar;charset=utf-8',
-  })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = icsFilename(appointment.code)
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function BookingPage({ config }: Props) {
@@ -216,7 +202,7 @@ export function BookingPage({ config }: Props) {
         <section className="layout">
           <div className="card booking-card">
             {confirmed ? (
-              <Confirmation appointment={confirmed} timezone={timezone} onReset={resetFlow} />
+              <Confirmation appointment={confirmed} onReset={resetFlow} />
             ) : (
               <>
                 <h2>Reservar un turno</h2>
@@ -432,7 +418,7 @@ export function BookingPage({ config }: Props) {
       </footer>
 
       {ticket && (
-        <TicketScreen appointment={ticket} timezone={timezone} onClose={() => setTicket(null)} />
+        <TicketScreen appointment={ticket} onClose={() => setTicket(null)} />
       )}
     </div>
   )
@@ -440,27 +426,37 @@ export function BookingPage({ config }: Props) {
 
 function TicketScreen({
   appointment,
-  timezone,
   onClose,
 }: {
   appointment: Appointment
-  timezone: string
   onClose: () => void
 }) {
+  const [downloadError, setDownloadError] = useState<string | null>(null)
+
+  async function handleDownload() {
+    setDownloadError(null)
+    try {
+      await downloadTicketImage(appointment)
+    } catch {
+      setDownloadError('No se pudo descargar la imagen. Probá de nuevo.')
+    }
+  }
+
   return (
-    <Modal title="Detalle del turno" onClose={onClose} full>
+    <Modal title="Turno" onClose={onClose} full>
       <div className="ticket">
         <div className="ticket-hero">
-          <span className="confirmation-icon" aria-hidden="true">✓</span>
-          <p className="eyebrow">Código de turno</p>
-          <p className="ticket-code">{appointment.code}</p>
-          <StatusBadge status={appointment.status} />
+          <p className="ticket-brand">Agenda Consultorios</p>
+          <h2 className="ticket-title">{STATUS_HEADLINES[appointment.status]}</h2>
         </div>
 
         <div className="ticket-when">
           <span className="ticket-date">{formatDateLong(appointment.date)}</span>
-          <span className="ticket-time">{appointment.start} hs</span>
-          <span className="muted small">{moneyDuration(appointment.duration)}</span>
+          <span className="ticket-time">
+            {appointment.start}
+            <small> hs</small>
+          </span>
+          <span className="ticket-duration">{moneyDuration(appointment.duration)}</span>
         </div>
 
         <dl className="ticket-details">
@@ -468,21 +464,22 @@ function TicketScreen({
           <div><dt>Profesional</dt><dd>{appointment.professionalName}</dd></div>
           <div><dt>Práctica</dt><dd>{appointment.serviceName}</dd></div>
           <div><dt>Lugar</dt><dd>{appointment.locationName} · {appointment.roomName}</dd></div>
-          <div><dt>Teléfono</dt><dd>{appointment.patientPhone}</dd></div>
         </dl>
 
+        <div className="ticket-code-box">
+          <span className="ticket-code-label">Código de turno</span>
+          <strong className="ticket-code">{appointment.code}</strong>
+        </div>
+
         <p className="ticket-note">
-          Presentate 10 minutos antes con DNI. Guardá el código para consultar o cancelar el turno.
-          El archivo descargado se abre en el calendario del teléfono o la computadora.
+          Presentate 10 minutos antes con tu DNI. Guardá o mostrá esta imagen en la recepción.
         </p>
 
+        <ErrorBox error={downloadError} />
+
         <div className="ticket-actions">
-          <button
-            className="button primary"
-            type="button"
-            onClick={() => downloadIcs(appointment, timezone)}
-          >
-            Descargar turno (.ics)
+          <button className="button primary" type="button" onClick={handleDownload}>
+            Descargar imagen del turno
           </button>
           <button className="button ghost" type="button" onClick={onClose}>
             Cerrar
@@ -493,15 +490,18 @@ function TicketScreen({
   )
 }
 
-function Confirmation({
-  appointment,
-  timezone,
-  onReset,
-}: {
-  appointment: Appointment
-  timezone: string
-  onReset: () => void
-}) {
+function Confirmation({ appointment, onReset }: { appointment: Appointment; onReset: () => void }) {
+  const [downloadError, setDownloadError] = useState<string | null>(null)
+
+  async function handleDownload() {
+    setDownloadError(null)
+    try {
+      await downloadTicketImage(appointment)
+    } catch {
+      setDownloadError('No se pudo descargar la imagen. Probá de nuevo.')
+    }
+  }
+
   return (
     <div className="confirmation" aria-live="polite">
       <span className="confirmation-icon" aria-hidden="true">✓</span>
@@ -517,16 +517,13 @@ function Confirmation({
         <div><dt>Lugar</dt><dd>{appointment.locationName} · {appointment.roomName}</dd></div>
         <div><dt>Estado</dt><dd><StatusBadge status={appointment.status} /></dd></div>
       </dl>
+      <ErrorBox error={downloadError} />
       <div className="actions confirmation-actions">
-        <button className="button primary" type="button" onClick={onReset}>
-          Reservar otro turno
+        <button className="button primary" type="button" onClick={handleDownload}>
+          Descargar imagen
         </button>
-        <button
-          className="button"
-          type="button"
-          onClick={() => downloadIcs(appointment, timezone)}
-        >
-          Descargar (.ics)
+        <button className="button" type="button" onClick={onReset}>
+          Reservar otro turno
         </button>
       </div>
     </div>

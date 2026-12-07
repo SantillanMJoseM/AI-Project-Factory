@@ -24,6 +24,16 @@ export const STATUS_LABELS: Record<AppointmentStatus, string> = {
   cancelada: 'Cancelado',
 }
 
+/** Frase principal del turno, en lenguaje claro. */
+export const STATUS_HEADLINES: Record<AppointmentStatus, string> = {
+  pendiente: 'Tu turno está reservado',
+  confirmada: 'Tu turno está confirmado',
+  en_sala: 'Estás en sala',
+  atendida: 'Tu turno fue atendido',
+  ausente: 'El turno figura como ausente',
+  cancelada: 'Tu turno fue cancelado',
+}
+
 export interface Config {
   vertical: {
     key: string
