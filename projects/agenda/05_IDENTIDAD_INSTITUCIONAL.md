@@ -153,7 +153,13 @@ Si la imagen no cumple, devuelve 400 con un mensaje claro. No se guarda nada.
 
 ## 6. Escenarios de validación
 
+El modelo es **una instalación por establecimiento**. Cada sanatorio o consultorio
+tiene su propia base `data/agenda.db`, su propio `.env`, su dominio y sus
+backups. No hay multi-tenant ni varias instituciones en una misma base.
+
 ### Escenario A — Consultorios San Martín
+
+En una instancia nueva:
 
 1. Ingresar a **Identidad**.
 2. Nombre: `Consultorios San Martín`.
@@ -166,14 +172,16 @@ Si la imagen no cumple, devuelve 400 con un mensaje claro. No se guarda nada.
 
 ### Escenario B — Sanatorio del Norte
 
+En **otra instancia**, con otra base y otro `.env`:
+
 1. Nombre: `Sanatorio del Norte`.
 2. Color principal: `#7c3aed`; secundario: `#b45309`.
 3. Logo y marca de agua distintos.
-4. Verificar que la misma instalación cambia de identidad sin recompilar.
-5. Verificar que el ticket no conserva textos de la institución anterior.
+4. Verificar que el ticket y la UI usan esa identidad.
+5. Confirmar que la instancia A no cambia: son bases separadas.
 
-Ambos escenarios usan la misma base y el mismo código; solo cambian los datos de
-identidad.
+Ambos escenarios comparten el mismo código, pero no la base ni la configuración.
+La identidad se guarda por instalación; no se comparte entre establecimientos.
 
 ---
 

@@ -57,20 +57,40 @@ Archivos de test:
 
 ## 3. Escenarios de identidad probados
 
-Prueba de punta a punta contra un servidor real en `127.0.0.1:8083`:
+El modelo de producto es **una instalación por establecimiento**. No se diseña
+multi-tenant. Para validar los dos escenarios se usaron bases separadas.
+
+Prueba de instancias independientes (`san-martin.db` y `norte.db`):
+
+```text
+A: Consultorios San Martín · #0e7490 / #a6532f · opacidad 10
+B: Sanatorio del Norte    · #7c3aed / #b45309 · opacidad 18
+```
+
+Cada base conserva su propia identidad; ninguna pisa a la otra.
+
+Prueba de punta a punta contra un servidor real en `127.0.0.1:8085`, con una base
+temporal:
 
 ```text
 brand PUT 200 · nombre "Consultorios San Martín"
 logo PUT 200 · hasLogo true
+watermark PUT 200 · hasWatermark true
 config.brand.name "Consultorios San Martín"
-config.brand.primary "#0e7490" · secondary "#a6532f" · opacity 12
+config.brand.primary "#0e7490" · secondary "#a6532f" · opacity 10
 GET /api/public/branding/logo 200 · image/png
-código TUR-X8J6Q239YV
+código TUR-E85Q2Q3ZJQ
 GET turno: "Ana P.", teléfono ""
-lookup con 0101: "Ana Pérez"
+lookup con 0000: 404
+lookup con 0101: 200 · "Ana Pérez"
 cancel con 0101: 200
 health 200 · CSP presente
+reinicio con la misma base: "Sanatorio del Norte" persiste
 ```
+
+Ese e2e cambió de A a B en la misma base temporal por comodidad de prueba; **no
+es el modelo de producción**. La prueba de instancias independientes es la que
+valida el escenario real.
 
 Render PNG:
 

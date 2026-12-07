@@ -7,6 +7,10 @@ profesionales, sedes y consultorios.
 Proyecto demostrativo de **JSCompany**. Usa datos ficticios, no contiene
 historial clínico y no envía mensajes ni recordatorios.
 
+Cada establecimiento usa una **instancia independiente**: su propia base
+`data/agenda.db`, su `.env`, su dominio y sus backups. El sistema no es
+multi-tenant.
+
 - Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
 - Release: `consultorios-v0.2.0`.
 
