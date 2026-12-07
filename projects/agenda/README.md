@@ -1,0 +1,155 @@
+# Agenda Consultorios
+
+Demo funcional y base autoalojable para la agenda de un sanatorio o consultorio
+externo: turnos públicos sin cuenta, panel administrador, varias especialidades,
+profesionales, sedes y consultorios.
+
+Proyecto demostrativo de **JSCompany**. Usa datos ficticios, no contiene
+historial clínico y no envía mensajes ni recordatorios.
+
+- Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
+- Release: `consultorios-v0.1.0`.
+
+## Qué incluye
+
+- Reserva pública por especialidad → profesional → práctica → fecha → horario.
+- Código de turno (`TUR-XXXX`) para consultar y cancelar sin registrarse.
+- Lista de espera cuando no hay disponibilidad.
+- Panel administrador con login, dashboard, agenda diaria por profesional,
+  turnos, configuración, lista de espera y auditoría.
+- Estados: pendiente, confirmada, en sala, atendida, ausente y cancelada.
+- Sedes, consultorios, especialidades, profesionales, prácticas, horarios y
+  excepciones (feriados/licencias).
+- Validación de superposiciones, horario de atención y coherencia estado/fecha.
+- Reinicio diario automático en modo demo (zona `America/Argentina/Cordoba`).
+- Un contenedor Docker + volumen `./data` con SQLite.
+
+## Stack
+
+React + Vite + TypeScript · Express · better-sqlite3 · sesiones en base con
+cookie httpOnly · scrypt para contraseñas.
+
+## Instalación con Docker
+
+Requisitos: Docker Engine y el plugin `docker compose` v2.
+
+```bash
+./install.sh demo --domain agenda.jscompany.com.ar
+```
+
+Eso construye la imagen, elige un puerto libre entre 8080 y 8099, escribe
+`.env`, levanta el contenedor y espera el healthcheck.
+
+```bash
+./install.sh real --domain agenda.jscompany.com.ar   # instalación privada
+./install.sh backup                                  # copia en ./data/backups
+./install.sh reset-admin                             # recuperar acceso
+./install.sh uninstall                               # conserva ./data
+./install.sh uninstall --purge                       # borra todo (pide confirmación)
+```
+
+### Modos
+
+| | Demo | Real |
+|---|---|---|
+| Datos | Ficticios, se reinician cada día | Persisten |
+| Credenciales bajo el login | Sí (`admin` / `Demo1234!`) | No |
+| Contraseña inicial | Fija de demo | La elegís en el instalador |
+| Cambio obligatorio al primer ingreso | No | Sí |
+| `POST /api/demo/reset` | Habilitado con `ADMIN_TOKEN` | 404 |
+
+En modo real la contraseña se pasa al contenedor por archivo temporal y se borra
+al arrancar. Si se pierde, `./install.sh reset-admin` genera una temporal y la
+muestra en la consola.
+
+### Configuración (`.env`)
+
+| Variable | Uso |
+|---|---|
+| `DEMO_MODE` | `1` demo, `0` real |
+| `HOST_PORT` | Puerto publicado en el host |
+| `ALLOWED_HOSTS` | Lista separada por comas; vacío = acepta cualquier Host |
+| `ADMIN_TOKEN` | Token para `POST /api/demo/reset` (header `x-admin-token`) |
+| `TZ_NAME` | Zona horaria, por defecto `America/Argentina/Cordoba` |
+| `APP_UID` / `APP_GID` | UID/GID con el que corre el contenedor |
+
+Si la demo se publica con Cloudflare Tunnel desde otra máquina, el túnel debe
+apuntar a `http://<host>:<HOST_PORT>` y `ALLOWED_HOSTS` debe incluir el dominio.
+El contenedor escucha en `0.0.0.0`.
+
+## Desarrollo local
+
+Requiere Node.js 22.
+
+```bash
+npm install
+npm run dev:api     # API en http://localhost:8080
+npm run dev         # Vite en http://localhost:5173 (proxy /api)
+```
+
+Producción local:
+
+```bash
+npm run build
+npm start
+```
+
+Sin variables de entorno arranca en modo real con la base en `data/agenda.db` y
+genera una contraseña temporal en consola si no existe administrador.
+
+## Pruebas
+
+```bash
+npm test        # 59 tests: lógica, seed, auth y API
+npm run build   # typecheck + build de producción
+```
+
+## Estructura
+
+```
+src/shared/          lógica y tipos compartidos (fechas, solapas, slots)
+src/public/          sitio público de reserva
+src/admin/           panel administrador
+server/app.ts        API Express
+server/db.ts         esquema SQLite, seed y reset diario
+server/auth.ts       scrypt, política y rate limit
+server/verticals/    configuración y datos del vertical consultorios
+install.sh           instalador, backup, recuperación y desinstalación
+```
+
+La lógica de agenda y el esquema son compartidos; cada vertical aporta su
+configuración y seed en `server/verticals/`. La próxima vertical prevista es
+`agenda-estetica`, sin duplicar el núcleo.
+
+## API principal
+
+- `GET /api/config`, `/api/public/categories|locations|professionals|services`
+- `GET /api/public/availability?professionalId=&serviceId=&date=`
+- `POST /api/public/appointments` → devuelve `code`
+- `GET /api/public/appointments/:code`, `POST .../:code/cancel`
+- `POST /api/public/waitlist`
+- `POST /api/auth/login|logout|change-password`, `GET /api/auth/me`
+- `GET /api/admin/dashboard|appointments|waitlist|audit`
+- CRUD en `/api/admin/{locations,rooms,categories,professionals,services,schedules,exceptions}`
+- `PATCH /api/admin/appointments/:id`
+- `GET /api/health`
+
+## Seguridad y límites conocidos
+
+- Sin historial clínico, diagnósticos ni datos reales de pacientes.
+- El código del turno funciona como credencial: quien lo conoce puede ver y
+  cancelar ese turno. Es suficiente para el MVP, no para datos sensibles.
+- Rate limit en memoria para login y escrituras públicas; se reinicia con el
+  proceso.
+- Cookies `httpOnly` + `SameSite=Lax`; HTTPS queda a cargo del proxy/túnel.
+- No hay envío de email/SMS/WhatsApp, cobros ni cuentas de pacientes.
+- El rol de profesional y la multi-sede avanzada están fuera de este release.
+
+## Restaurar una copia
+
+```bash
+./install.sh uninstall
+cp data/backups/agenda-<fecha>.db data/agenda.db
+rm -f data/agenda.db-wal data/agenda.db-shm
+docker compose up -d
+```

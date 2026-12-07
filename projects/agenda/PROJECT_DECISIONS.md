@@ -1,0 +1,33 @@
+# Decisiones — Agenda Consultorios
+
+- **Stack**: React + Vite + TypeScript; Express + better-sqlite3; un solo
+  contenedor con volumen `./data`. Menos piezas que un front y back separados y
+  persistencia real sin servicio de base externo.
+- **Verticales**: núcleo compartido (`src/shared`, `server/app.ts`, `server/db.ts`)
+  y configuración/seed por vertical en `server/verticals/`. Habilita
+  `agenda-estetica` sin duplicar lógica.
+- **Reserva pública sin cuenta**: paciente invitado + código `TUR-XXXX`. El
+  código es la credencial del turno. Cuentas de paciente y rol profesional
+  quedan para prioridad 2.
+- **Autenticación**: scrypt de `node:crypto`, sesiones en SQLite y cookie
+  httpOnly. Rate limit en memoria (5 fallos/15 min). Sin dependencia de auth
+  externa.
+- **Contraseña inicial real**: la pide `install.sh`, viaja por archivo temporal
+  dentro del volumen y el servidor la borra al crear el administrador. Cambio
+  obligatorio al primer login. Recuperación con `./install.sh reset-admin`.
+- **Demo**: credenciales visibles solo bajo el login y reset perezoso por día
+  comparando `meta.last_demo_reset` con la fecha en
+  `America/Argentina/Cordoba`; además `POST /api/demo/reset` protegido con
+  `ADMIN_TOKEN`.
+- **Seed**: 32 turnos coherentes en 5 especialidades, 2 sedes, 3 consultorios,
+  3 solicitudes de espera, un feriado y una licencia. Guardia diaria para que
+  siempre exista un turno `en_sala`.
+- **Despliegue**: `install.sh` con modos demo/real, puerto libre 8080–8099,
+  `.env` idempotente, backup SQLite, recuperación de admin y desinstalación con
+  o sin datos. Bind `0.0.0.0`; HTTPS y túnel quedan fuera del contenedor.
+- **Hosts**: allowlist opcional por `ALLOWED_HOSTS`; vacío acepta cualquier
+  Host. El instalador puede fijar el dominio con `--domain`.
+- **Sin mensajería ni datos clínicos**: decisión de alcance y privacidad.
+- **Release**: tag `consultorios-v0.1.0`; publicación desde
+  `git subtree split --prefix=projects/agenda` para que el repositorio
+  independiente no anide el `.git` del monorepo.
