@@ -47,6 +47,11 @@
 - **Dominio**: se pregunta al instalar con default `agenda.jscompany.com.ar`;
   al actualizar se pregunta si mantenerlo o escribir uno nuevo. En modo no
   interactivo (`--yes` o sin TTY) se conserva el de `.env`.
-- **Release**: tag `consultorios-v0.1.4`; publicación desde
+- **UI del turno**: se reutiliza el modal y los tokens CSS existentes en lugar
+  de introducir shadcn/MUI/Radix, que exigirían Tailwind o reescribir el sistema
+  visual actual para un solo diálogo. La vista ocupa `100dvh`, usa acciones
+  sticky con `safe-area-inset-bottom` y `.ics` generado en el cliente: sin
+  dependencias nuevas ni cambios de backend.
+- **Release**: tag `consultorios-v0.1.5`; publicación desde
   `git subtree split --prefix=projects/agenda` para que el repositorio
   independiente no anide el `.git` del monorepo.

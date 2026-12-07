@@ -8,12 +8,14 @@ Proyecto demostrativo de **JSCompany**. Usa datos ficticios, no contiene
 historial clínico y no envía mensajes ni recordatorios.
 
 - Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
-- Release: `consultorios-v0.1.4`.
+- Release: `consultorios-v0.1.5`.
 
 ## Qué incluye
 
 - Reserva pública por especialidad → profesional → práctica → fecha → horario.
 - Código de turno (`TUR-XXXX`) para consultar y cancelar sin registrarse.
+- Consulta de turno a pantalla completa, optimizada para móvil, con descarga
+  `.ics` para agregar el turno al calendario del teléfono o la computadora.
 - Lista de espera cuando no hay disponibilidad.
 - Panel administrador con login, dashboard, agenda diaria por profesional,
   turnos, configuración, lista de espera y auditoría.
@@ -31,9 +33,15 @@ cookie httpOnly · scrypt para contraseñas.
 
 ## Instalación
 
-Destino: **Debian 13 (Trixie)** con systemd y conexión a internet. El
-instalador comprueba Docker Engine y el plugin Compose; si faltan los instala,
-y si ya existen versiones compatibles no los modifica.
+Destino: **Debian 13 (Trixie)**, amd64 o arm64, con systemd y conexión a
+internet. Mínimo recomendado: 1 GB de RAM y 2 GB de disco libres. El instalador
+elige un puerto libre entre 8080 y 8099; para publicar por dominio, un proxy o
+túnel debe apuntar a ese puerto.
+
+`install.sh` comprueba e instala lo que falte (`curl`, `git`, `gh`, Docker
+Engine y el plugin Compose). No duplica ni actualiza versiones compatibles: solo
+actualiza si Docker es anterior a 20.10 o Compose a 2.0, y pide confirmación
+(salvo `--yes`).
 
 ### Debian 13: primera instalación
 
@@ -47,7 +55,7 @@ gh auth login                 # device code en https://github.com/login/device
 gh auth setup-git             # credencial para los git fetch posteriores
 gh repo clone SantillanMJoseM/agenda ~/agenda
 cd ~/agenda
-git checkout consultorios-v0.1.4
+git checkout consultorios-v0.1.5
 ./install.sh demo
 ```
 
@@ -60,10 +68,35 @@ Eso construye la imagen, elige un puerto libre entre 8080 y 8099, escribe
 `.env`, levanta el contenedor y espera el healthcheck. Si Docker es anterior a
 20.10 o Compose a 2.0, pide confirmación para actualizarlos (o usá `--yes`).
 
+Si preferís no ejecutar `get.docker.com`, instalá Docker desde el repositorio
+oficial de Debian 13 antes de `./install.sh`:
+
+```bash
+apt-get install -y ca-certificates curl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable" \
+  > /etc/apt/sources.list.d/docker.list
+apt-get update
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable --now docker
+```
+
+El contenedor usa `restart: unless-stopped`, así que vuelve a levantar solo
+después de un reinicio del servidor. El usuario que ejecuta `install.sh` debe
+poder usar Docker; si no sos root, agregalo al grupo:
+
+```bash
+usermod -aG docker "$USER"
+newgrp docker
+```
+
 ### Debian 13: actualización
 
 ```bash
 cd ~/agenda
+./install.sh backup      # solo si usás modo real
 ./update.sh
 ```
 
@@ -71,11 +104,6 @@ cd ~/agenda
 `git checkout -f -B main origin/main` y corre `install.sh`, que reconstruye la
 imagen y reinicia el contenedor. No toca `.env` ni `./data`. Al actualizar
 pregunta si mantenés el dominio actual o escribís uno nuevo (Enter mantiene).
-En modo real conviene un backup antes:
-
-```bash
-./install.sh backup
-```
 
 Los mismos pasos, explícitos:
 
@@ -102,7 +130,7 @@ docker compose logs --tail=100 agenda
 Para volver a un release anterior:
 
 ```bash
-git checkout -f consultorios-v0.1.3
+git checkout -f consultorios-v0.1.4
 ./install.sh demo
 ```
 
@@ -114,6 +142,32 @@ git checkout -f consultorios-v0.1.3
 ./install.sh reset-admin                             # recuperar acceso
 ./install.sh uninstall                               # conserva ./data
 ./install.sh uninstall --purge                       # borra todo (pide confirmación)
+```
+
+### Verificación en Debian 13
+
+```bash
+cd ~/agenda
+docker compose ps
+grep -E 'PUBLIC_DOMAIN|ALLOWED_HOSTS' .env
+curl -fsS "http://127.0.0.1:$(grep '^HOST_PORT=' .env | cut -d= -f2)/api/health"
+docker compose logs --tail=50 agenda
+```
+
+Para comprobar el acceso desde otra máquina de la red local, usá la IP que el
+instalador imprime al final (`red local: http://<IP>:<puerto>`) o:
+
+```bash
+hostname -I
+curl -fsS "http://<IP-LAN>:<HOST_PORT>/api/health"
+```
+
+Si Docker no está corriendo después de un reinicio:
+
+```bash
+systemctl status docker
+systemctl enable --now docker
+docker compose up -d
 ```
 
 Si el servidor tiene firewall (nftables/ufw), dejá abierto solo 80/443 para el
@@ -177,7 +231,7 @@ genera una contraseña temporal en consola si no existe administrador.
 ## Pruebas
 
 ```bash
-npm test        # 61 tests: lógica, seed, auth y API
+npm test        # 68 tests: lógica, ICS, seed, auth y API
 npm run build   # typecheck + build de producción
 ```
 

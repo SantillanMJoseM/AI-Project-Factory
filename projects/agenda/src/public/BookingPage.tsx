@@ -9,10 +9,25 @@ import type {
   Appointment,
 } from '../types'
 import { STATUS_LABELS } from '../types'
-import { ErrorBox, Field, Loading, StatusBadge, dateInTz, formatDateLong, moneyDuration } from '../ui'
+import { ErrorBox, Field, Loading, Modal, StatusBadge, dateInTz, formatDateLong, moneyDuration } from '../ui'
+import { appointmentIcs, icsFilename } from '../ics'
 
 interface Props {
   config: Config
+}
+
+function downloadIcs(appointment: Appointment, timezone: string) {
+  const blob = new Blob([appointmentIcs(appointment, timezone)], {
+    type: 'text/calendar;charset=utf-8',
+  })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = icsFilename(appointment.code)
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function BookingPage({ config }: Props) {
@@ -25,6 +40,7 @@ export function BookingPage({ config }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmed, setConfirmed] = useState<Appointment | null>(null)
+  const [ticket, setTicket] = useState<Appointment | null>(null)
 
   const [categoryId, setCategoryId] = useState('')
   const [professionalId, setProfessionalId] = useState('')
@@ -116,6 +132,7 @@ export function BookingPage({ config }: Props) {
       })
       setConfirmed(created.appointment)
       setLookupCode(created.code)
+      setTicket(created.appointment)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo reservar el turno')
     } finally {
@@ -146,6 +163,7 @@ export function BookingPage({ config }: Props) {
     try {
       const found = await api.get<Appointment>(`/api/public/appointments/${lookupCode.trim().toUpperCase()}`)
       setLookup(found)
+      setTicket(found)
     } catch (err) {
       setLookupError(err instanceof ApiError ? err.message : 'No se encontró el turno')
     }
@@ -198,7 +216,7 @@ export function BookingPage({ config }: Props) {
         <section className="layout">
           <div className="card booking-card">
             {confirmed ? (
-              <Confirmation appointment={confirmed} onReset={resetFlow} />
+              <Confirmation appointment={confirmed} timezone={timezone} onReset={resetFlow} />
             ) : (
               <>
                 <h2>Reservar un turno</h2>
@@ -371,11 +389,16 @@ export function BookingPage({ config }: Props) {
                   <p className="muted small">
                     {lookup.patientName} · {lookup.patientPhone}
                   </p>
-                  {(lookup.status === 'pendiente' || lookup.status === 'confirmada') && (
-                    <button className="button danger" type="button" onClick={cancelLookup}>
-                      Cancelar turno
+                  <div className="actions">
+                    <button className="button" type="button" onClick={() => setTicket(lookup)}>
+                      Ver turno completo
                     </button>
-                  )}
+                    {(lookup.status === 'pendiente' || lookup.status === 'confirmada') && (
+                      <button className="button danger" type="button" onClick={cancelLookup}>
+                        Cancelar turno
+                      </button>
+                    )}
+                  </div>
                   {lookup.status === 'cancelada' && <p className="notice">Este turno fue cancelado.</p>}
                   {lookup.status === 'en_sala' && <p className="notice">El paciente está en sala.</p>}
                   {lookup.status === 'atendida' && <p className="notice">Turno atendido.</p>}
@@ -407,11 +430,78 @@ export function BookingPage({ config }: Props) {
         </p>
         <p className="muted small">Zona horaria: {config.timezone} · Estados: {Object.values(STATUS_LABELS).join(' · ')}</p>
       </footer>
+
+      {ticket && (
+        <TicketScreen appointment={ticket} timezone={timezone} onClose={() => setTicket(null)} />
+      )}
     </div>
   )
 }
 
-function Confirmation({ appointment, onReset }: { appointment: Appointment; onReset: () => void }) {
+function TicketScreen({
+  appointment,
+  timezone,
+  onClose,
+}: {
+  appointment: Appointment
+  timezone: string
+  onClose: () => void
+}) {
+  return (
+    <Modal title="Detalle del turno" onClose={onClose} full>
+      <div className="ticket">
+        <div className="ticket-hero">
+          <span className="confirmation-icon" aria-hidden="true">✓</span>
+          <p className="eyebrow">Código de turno</p>
+          <p className="ticket-code">{appointment.code}</p>
+          <StatusBadge status={appointment.status} />
+        </div>
+
+        <div className="ticket-when">
+          <span className="ticket-date">{formatDateLong(appointment.date)}</span>
+          <span className="ticket-time">{appointment.start} hs</span>
+          <span className="muted small">{moneyDuration(appointment.duration)}</span>
+        </div>
+
+        <dl className="ticket-details">
+          <div><dt>Paciente</dt><dd>{appointment.patientName}</dd></div>
+          <div><dt>Profesional</dt><dd>{appointment.professionalName}</dd></div>
+          <div><dt>Práctica</dt><dd>{appointment.serviceName}</dd></div>
+          <div><dt>Lugar</dt><dd>{appointment.locationName} · {appointment.roomName}</dd></div>
+          <div><dt>Teléfono</dt><dd>{appointment.patientPhone}</dd></div>
+        </dl>
+
+        <p className="ticket-note">
+          Presentate 10 minutos antes con DNI. Guardá el código para consultar o cancelar el turno.
+          El archivo descargado se abre en el calendario del teléfono o la computadora.
+        </p>
+
+        <div className="ticket-actions">
+          <button
+            className="button primary"
+            type="button"
+            onClick={() => downloadIcs(appointment, timezone)}
+          >
+            Descargar turno (.ics)
+          </button>
+          <button className="button ghost" type="button" onClick={onClose}>
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function Confirmation({
+  appointment,
+  timezone,
+  onReset,
+}: {
+  appointment: Appointment
+  timezone: string
+  onReset: () => void
+}) {
   return (
     <div className="confirmation" aria-live="polite">
       <span className="confirmation-icon" aria-hidden="true">✓</span>
@@ -427,9 +517,18 @@ function Confirmation({ appointment, onReset }: { appointment: Appointment; onRe
         <div><dt>Lugar</dt><dd>{appointment.locationName} · {appointment.roomName}</dd></div>
         <div><dt>Estado</dt><dd><StatusBadge status={appointment.status} /></dd></div>
       </dl>
-      <button className="button primary" type="button" onClick={onReset}>
-        Reservar otro turno
-      </button>
+      <div className="actions confirmation-actions">
+        <button className="button primary" type="button" onClick={onReset}>
+          Reservar otro turno
+        </button>
+        <button
+          className="button"
+          type="button"
+          onClick={() => downloadIcs(appointment, timezone)}
+        >
+          Descargar (.ics)
+        </button>
+      </div>
     </div>
   )
 }

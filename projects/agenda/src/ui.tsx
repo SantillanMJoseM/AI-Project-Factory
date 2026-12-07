@@ -43,24 +43,32 @@ export function Modal({
   onClose,
   children,
   wide = false,
+  full = false,
 }: {
   title: string
   onClose: () => void
   children: ReactNode
   wide?: boolean
+  full?: boolean
 }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+    if (!full) return () => document.removeEventListener('keydown', onKey)
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previous
+    }
+  }, [onClose, full])
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className={`modal-backdrop ${full ? 'modal-backdrop-full' : ''}`} onClick={onClose}>
       <div
-        className={`modal ${wide ? 'modal-wide' : ''}`}
+        className={`modal ${wide ? 'modal-wide' : ''} ${full ? 'modal-full' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
