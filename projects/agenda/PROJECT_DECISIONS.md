@@ -33,6 +33,12 @@
   actualiza ante un conflicto, pidiendo confirmación salvo `--yes`.
 - **Cambio de modo**: se bloquea sobre una base existente para no mezclar el
   administrador demo con el real. Requiere backup y `uninstall --purge`.
-- **Release**: tag `consultorios-v0.1.1`; publicación desde
+- **Host objetivo**: Debian 13 (Trixie) con systemd. El instalador usa
+  `get.docker.com` (repo oficial `trixie`) e instala `docker-compose-plugin`;
+  las llamadas a `apt` corren sin interacción (`NEEDRESTART_MODE=a`) para no
+  colgarse con `needrestart`.
+- **Actualización**: `update.sh` busca el último tag `consultorios-v*`, hace
+  checkout y delega en `install.sh`; `.env` y `./data` quedan intactos.
+- **Release**: tag `consultorios-v0.1.2`; publicación desde
   `git subtree split --prefix=projects/agenda` para que el repositorio
   independiente no anide el `.git` del monorepo.

@@ -47,7 +47,7 @@ pkg_install() {
       run_root apt-get update -qq
       APT_UPDATED=1
     fi
-    run_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+    run_root env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a APT_LISTCHANGES_FRONTEND=none apt-get install -y "$@"
   elif command -v dnf >/dev/null 2>&1; then
     run_root dnf install -y "$@"
   elif command -v yum >/dev/null 2>&1; then
@@ -160,7 +160,7 @@ install_compose() {
   log "Instalando el plugin Docker Compose…"
   if command -v apt-get >/dev/null 2>&1; then
     run_root apt-get update -qq || true
-    run_root env DEBIAN_FRONTEND=noninteractive apt-get install -y docker-compose-plugin >/dev/null 2>&1 || true
+    run_root env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a APT_LISTCHANGES_FRONTEND=none apt-get install -y docker-compose-plugin >/dev/null 2>&1 || true
   elif command -v dnf >/dev/null 2>&1; then
     run_root dnf install -y docker-compose-plugin >/dev/null 2>&1 || true
   elif command -v yum >/dev/null 2>&1; then
@@ -468,7 +468,7 @@ log "listo: http://localhost:$HOST_PORT"
 if [ -n "$DOMAIN" ]; then
   log "dominio configurado: https://$DOMAIN (requiere túnel/proxy apuntando al puerto $HOST_PORT)"
 fi
-log "comandos: ./install.sh backup | reset-admin | uninstall"
+log "comandos: ./install.sh backup | reset-admin | uninstall · ./update.sh (clon git)"
 if [ "$MODE" = demo ]; then
   log "credenciales demo: admin / Demo1234! (se muestran bajo el login)"
 fi

@@ -8,7 +8,7 @@ Proyecto demostrativo de **JSCompany**. Usa datos ficticios, no contiene
 historial clínico y no envía mensajes ni recordatorios.
 
 - Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
-- Release: `consultorios-v0.1.1`.
+- Release: `consultorios-v0.1.2`.
 
 ## Qué incluye
 
@@ -31,17 +31,55 @@ cookie httpOnly · scrypt para contraseñas.
 
 ## Instalación
 
-Requisitos: Linux con `root` o `sudo` y conexión a internet. El instalador
-comprueba Docker Engine y el plugin Compose; si faltan los instala, y si ya
-existen versiones compatibles no los modifica.
+Destino: **Debian 13 (Trixie)** con systemd y conexión a internet. El
+instalador comprueba Docker Engine y el plugin Compose; si faltan los instala,
+y si ya existen versiones compatibles no los modifica.
+
+### Debian 13: primera instalación
+
+El repositorio es privado, así que el clon requiere `gh` autenticado. Como
+`root` (o con `sudo` delante de `apt-get`):
 
 ```bash
+apt-get update
+apt-get install -y git gh ca-certificates curl
+gh auth login                 # device code en https://github.com/login/device
+gh auth setup-git             # credencial para los git fetch posteriores
+gh repo clone SantillanMJoseM/agenda ~/agenda
+cd ~/agenda
+git checkout consultorios-v0.1.2
 ./install.sh demo --domain agenda.jscompany.com.ar
 ```
 
 Eso construye la imagen, elige un puerto libre entre 8080 y 8099, escribe
 `.env`, levanta el contenedor y espera el healthcheck. Si Docker es anterior a
 20.10 o Compose a 2.0, pide confirmación para actualizarlos (o usá `--yes`).
+
+### Debian 13: actualización
+
+```bash
+cd ~/agenda
+./update.sh --domain agenda.jscompany.com.ar
+```
+
+`update.sh` busca el último tag `consultorios-v*`, hace checkout y ejecuta
+`install.sh`, que reconstruye la imagen y reinicia el contenedor. No toca
+`.env` ni `./data`. En modo real conviene un backup antes:
+
+```bash
+./install.sh backup
+```
+
+Equivalente manual:
+
+```bash
+cd ~/agenda
+git fetch --tags
+git checkout -f consultorios-v0.1.2
+./install.sh demo --domain agenda.jscompany.com.ar
+```
+
+### Comandos
 
 ```bash
 ./install.sh real --domain agenda.jscompany.com.ar   # instalación privada
@@ -50,6 +88,9 @@ Eso construye la imagen, elige un puerto libre entre 8080 y 8099, escribe
 ./install.sh uninstall                               # conserva ./data
 ./install.sh uninstall --purge                       # borra todo (pide confirmación)
 ```
+
+Si el servidor tiene firewall (nftables/ufw), dejá abierto solo 80/443 para el
+túnel y no expongas el puerto de la app a internet.
 
 ### Modos
 
@@ -107,7 +148,7 @@ genera una contraseña temporal en consola si no existe administrador.
 ## Pruebas
 
 ```bash
-npm test        # 59 tests: lógica, seed, auth y API
+npm test        # 61 tests: lógica, seed, auth y API
 npm run build   # typecheck + build de producción
 ```
 
@@ -122,6 +163,7 @@ server/db.ts         esquema SQLite, seed y reset diario
 server/auth.ts       scrypt, política y rate limit
 server/verticals/    configuración y datos del vertical consultorios
 install.sh           instalador, backup, recuperación y desinstalación
+update.sh            actualiza al último tag y reinstala
 ```
 
 La lógica de agenda y el esquema son compartidos; cada vertical aporta su
