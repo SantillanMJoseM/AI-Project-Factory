@@ -8,7 +8,7 @@ Proyecto demostrativo de **JSCompany**. Usa datos ficticios, no contiene
 historial clínico y no envía mensajes ni recordatorios.
 
 - Dominio previsto para la demo: `agenda.jscompany.com.ar` (pendiente de publicar).
-- Release: `consultorios-v0.1.2`.
+- Release: `consultorios-v0.1.3`.
 
 ## Qué incluye
 
@@ -47,9 +47,14 @@ gh auth login                 # device code en https://github.com/login/device
 gh auth setup-git             # credencial para los git fetch posteriores
 gh repo clone SantillanMJoseM/agenda ~/agenda
 cd ~/agenda
-git checkout consultorios-v0.1.2
-./install.sh demo --domain agenda.jscompany.com.ar
+git checkout consultorios-v0.1.3
+./install.sh demo
 ```
+
+El instalador pregunta el dominio público con `agenda.jscompany.com.ar` como
+valor por defecto (Enter lo acepta; `--domain otro.com` lo define sin preguntar)
+y agrega automáticamente las IPv4 locales a `ALLOWED_HOSTS`, para que la app sea
+accesible desde la red local y desde el contenedor del túnel.
 
 Eso construye la imagen, elige un puerto libre entre 8080 y 8099, escribe
 `.env`, levanta el contenedor y espera el healthcheck. Si Docker es anterior a
@@ -59,12 +64,13 @@ Eso construye la imagen, elige un puerto libre entre 8080 y 8099, escribe
 
 ```bash
 cd ~/agenda
-./update.sh --domain agenda.jscompany.com.ar
+./update.sh
 ```
 
 `update.sh` busca el último tag `consultorios-v*`, hace checkout y ejecuta
 `install.sh`, que reconstruye la imagen y reinicia el contenedor. No toca
-`.env` ni `./data`. En modo real conviene un backup antes:
+`.env` ni `./data`. Al actualizar pregunta si mantenés el dominio actual o
+escribís uno nuevo (Enter mantiene). En modo real conviene un backup antes:
 
 ```bash
 ./install.sh backup
@@ -75,8 +81,8 @@ Equivalente manual:
 ```bash
 cd ~/agenda
 git fetch --tags
-git checkout -f consultorios-v0.1.2
-./install.sh demo --domain agenda.jscompany.com.ar
+git checkout -f consultorios-v0.1.3
+./install.sh demo
 ```
 
 ### Comandos
@@ -90,7 +96,8 @@ git checkout -f consultorios-v0.1.2
 ```
 
 Si el servidor tiene firewall (nftables/ufw), dejá abierto solo 80/443 para el
-túnel y no expongas el puerto de la app a internet.
+túnel. Para acceder desde la red local, permití el puerto de la app
+(`HOST_PORT`) únicamente a la LAN; no lo expongas a internet.
 
 ### Modos
 
@@ -117,6 +124,7 @@ No se puede cambiar de modo sobre una base existente. Para pasar de demo a real
 | `DEMO_MODE` | `1` demo, `0` real |
 | `HOST_PORT` | Puerto publicado en el host |
 | `ALLOWED_HOSTS` | Lista separada por comas; vacío = acepta cualquier Host |
+| `PUBLIC_DOMAIN` | Dominio elegido en la instalación (se conserva al actualizar) |
 | `ADMIN_TOKEN` | Token para `POST /api/demo/reset` (header `x-admin-token`) |
 | `TZ_NAME` | Zona horaria, por defecto `America/Argentina/Cordoba` |
 | `APP_UID` / `APP_GID` | UID/GID con el que corre el contenedor |

@@ -259,6 +259,21 @@ pick_port() {
   fail "No hay puertos libres entre 8080 y 8099. Liberá uno o pasá --port."
 }
 
+# IPv4 de las interfaces locales, sin loopback; la del route default primero.
+detect_ips() {
+  local primary
+  primary="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit }}')"
+  { [ -z "$primary" ] || printf '%s\n' "$primary"
+    hostname -I 2>/dev/null || true
+    ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1
+  } | tr ' ' '\n' | awk '/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && $0 !~ /^127\./ && !seen[$0]++'
+}
+
+# Primer host que no sea localhost, loopback ni IP.
+first_domain() {
+  awk 'NF && $0 != "localhost" && $0 !~ /^127\./ && $0 !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print; exit }'
+}
+
 wait_healthy() {
   local cid status
   cid="$(compose ps -q agenda 2>/dev/null || true)"
@@ -286,6 +301,7 @@ MODE_EXPLICIT=0
 HOST_PORT=""
 HOSTS=""
 DOMAIN=""
+DOMAIN_DECIDED=0
 ASSUME_YES=0
 PURGE=0
 
@@ -295,7 +311,7 @@ while [ $# -gt 0 ]; do
     --real) MODE="real"; MODE_EXPLICIT=1 ;;
     --port) HOST_PORT="${2:-}"; shift ;;
     --hosts) HOSTS="${2:-}"; shift ;;
-    --domain) DOMAIN="${2:-}"; shift ;;
+    --domain) DOMAIN="${2:-}"; DOMAIN_DECIDED=1; shift ;;
     --yes) ASSUME_YES=1 ;;
     --purge) PURGE=1 ;;
     -h | --help) usage; exit 0 ;;
@@ -379,11 +395,51 @@ if [ "$MODE_EXPLICIT" = 1 ] && [ -f "$ENV_FILE" ] && [ -s data/agenda.db ]; then
   fi
 fi
 
-[ -n "$HOSTS" ] || HOSTS="$(env_get ALLOWED_HOSTS || true)"
-if [ -n "$DOMAIN" ]; then
-  HOSTS="$DOMAIN,localhost,127.0.0.1"
+EXISTING_HOSTS="$(env_get ALLOWED_HOSTS || true)"
+[ -n "$HOSTS" ] || HOSTS="$EXISTING_HOSTS"
+
+EXISTING_DOMAIN="$(env_get PUBLIC_DOMAIN || true)"
+if [ -z "$EXISTING_DOMAIN" ]; then
+  EXISTING_DOMAIN="$(printf '%s' "$EXISTING_HOSTS" | tr ',' '\n' | first_domain)"
 fi
-HOSTS="$(printf '%s' "$HOSTS" | tr -d ' ' | tr ',' '\n' | sed '/^$/d' | paste -sd, -)"
+
+# El dominio se pregunta al instalar y se confirma al actualizar.
+if [ -z "$DOMAIN" ] && [ -t 0 ] && [ "$ASSUME_YES" != 1 ]; then
+  DOMAIN_DECIDED=1
+  if [ -n "$EXISTING_DOMAIN" ]; then
+    printf 'Dominio público actual: %s. ¿Mantenerlo? [S/n] ' "$EXISTING_DOMAIN"
+    read -r REPLY_DOMAIN
+    case "$REPLY_DOMAIN" in
+      n | N | no | No | NO)
+        printf 'Nuevo dominio (vacío = sin dominio): '
+        read -r DOMAIN
+        ;;
+      *) DOMAIN="$EXISTING_DOMAIN" ;;
+    esac
+  else
+    printf 'Dominio público [agenda.jscompany.com.ar]: '
+    read -r DOMAIN
+    [ -n "$DOMAIN" ] || DOMAIN="agenda.jscompany.com.ar"
+  fi
+fi
+
+if [ -z "$DOMAIN" ] && [ -n "$EXISTING_DOMAIN" ] && { [ "$ASSUME_YES" = 1 ] || [ ! -t 0 ]; }; then
+  DOMAIN="$EXISTING_DOMAIN"
+fi
+
+if [ -n "$DOMAIN" ]; then
+  DOMAIN="$(printf '%s' "$DOMAIN" | tr -d ' ' | tr 'A-Z' 'a-z')"
+fi
+
+if [ "$DOMAIN_DECIDED" = 1 ] && [ -n "$EXISTING_DOMAIN" ] && [ "$DOMAIN" != "$EXISTING_DOMAIN" ]; then
+  HOSTS="$(printf '%s' "$HOSTS" | tr ',' '\n' | awk -v d="$EXISTING_DOMAIN" 'NF && $0 != d' | paste -sd, -)"
+fi
+if [ -n "$DOMAIN" ]; then
+  HOSTS="$HOSTS,$DOMAIN"
+fi
+LOCAL_IPS="$(detect_ips | paste -sd, -)"
+HOSTS="$HOSTS,localhost,127.0.0.1,$LOCAL_IPS"
+HOSTS="$(printf '%s' "$HOSTS" | tr -d ' ' | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)"
 
 if [ -z "$HOST_PORT" ]; then
   HOST_PORT="$(env_get HOST_PORT || true)"
@@ -435,6 +491,7 @@ HOST_PORT=$HOST_PORT
 APP_UID=$(id -u)
 APP_GID=$(id -g)
 ALLOWED_HOSTS=$HOSTS
+PUBLIC_DOMAIN=$DOMAIN
 ADMIN_TOKEN=$ADMIN_TOKEN
 TZ_NAME=$TZ_NAME
 EOF
@@ -465,6 +522,9 @@ if [ -n "$PASSWORD_FILE" ]; then
 fi
 
 log "listo: http://localhost:$HOST_PORT"
+if [ -n "$LOCAL_IPS" ]; then
+  log "red local: http://$(printf '%s' "$LOCAL_IPS" | cut -d, -f1):$HOST_PORT (IPs permitidas: $LOCAL_IPS)"
+fi
 if [ -n "$DOMAIN" ]; then
   log "dominio configurado: https://$DOMAIN (requiere túnel/proxy apuntando al puerto $HOST_PORT)"
 fi

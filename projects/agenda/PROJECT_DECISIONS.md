@@ -39,6 +39,12 @@
   colgarse con `needrestart`.
 - **Actualización**: `update.sh` busca el último tag `consultorios-v*`, hace
   checkout y delega en `install.sh`; `.env` y `./data` quedan intactos.
-- **Release**: tag `consultorios-v0.1.2`; publicación desde
+- **Hosts**: `ALLOWED_HOSTS` incluye el dominio elegido, `localhost`,
+  `127.0.0.1` y las IPv4 detectadas en el host. Sin eso, el middleware de Host
+  rechazaba los accesos por IP de la red local con 400.
+- **Dominio**: se pregunta al instalar con default `agenda.jscompany.com.ar`;
+  al actualizar se pregunta si mantenerlo o escribir uno nuevo. En modo no
+  interactivo (`--yes` o sin TTY) se conserva el de `.env`.
+- **Release**: tag `consultorios-v0.1.3`; publicación desde
   `git subtree split --prefix=projects/agenda` para que el repositorio
   independiente no anide el `.git` del monorepo.
