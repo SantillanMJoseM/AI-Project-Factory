@@ -284,7 +284,7 @@ export function buildDemoData(todayISO: string): DemoData {
       id: index + 1,
       code: `TUR-${randomBytes(5).toString('hex').toUpperCase()}`,
       patientName: `Paciente Demo ${String(index + 1).padStart(2, '0')}`,
-      patientPhone: `555-01${String(index + 1).padStart(2, '0')}`,
+      patientPhone: `+54 351 555 01${String(index + 1).padStart(2, '0')}`,
       professionalId: plan.professionalId,
       serviceId: plan.serviceId,
       locationId: locationByProfessional[plan.professionalId],
@@ -340,19 +340,19 @@ export function buildDemoData(todayISO: string): DemoData {
     waitlist: [
       {
         patientName: 'Paciente Demo 33',
-        patientPhone: '555-0133',
+        patientPhone: '+54 351 555 0133',
         professionalId: 2,
         desiredDate: p2Dates[0],
       },
       {
         patientName: 'Paciente Demo 34',
-        patientPhone: '555-0134',
+        patientPhone: '+54 351 555 0134',
         professionalId: 3,
         desiredDate: p3Dates[0],
       },
       {
         patientName: 'Paciente Demo 35',
-        patientPhone: '555-0135',
+        patientPhone: '+54 351 555 0135',
         professionalId: 5,
         desiredDate: p5Dates[1],
       },

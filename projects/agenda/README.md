@@ -20,7 +20,9 @@ multi-tenant.
 - Código de turno de 10 caracteres para consultar y cancelar sin registrarse.
 - Consulta protegida con código + últimos 4 dígitos del teléfono.
 - Recuperación por teléfono: lista turnos próximos con datos mínimos y permite
-  abrir el turno completo.
+  abrir el turno completo. Normaliza `+54`, prefijo nacional `0`, marcador móvil
+  `9` y separadores; exige 10 dígitos nacionales y no modifica el teléfono
+  almacenado.
 - Consulta de turno a pantalla completa, optimizada para móvil y personas
   mayores, con descarga del turno como imagen PNG de 1080×1350.
 - Identidad institucional configurable: nombre, logotipo, marca de agua,
@@ -395,7 +397,7 @@ genera una contraseña temporal en consola si no existe administrador.
 ## Pruebas
 
 ```bash
-npm test        # 98 tests: lógica, seguridad, identidad, migraciones y API
+npm test        # 105 tests: lógica, teléfonos, seguridad, identidad, migraciones y API
 npm run build   # typecheck + build de producción
 ```
 
@@ -429,8 +431,8 @@ configuración y seed en `server/verticals/`. La próxima vertical prevista es
 - `POST /api/public/appointments` → devuelve `code`
 - `GET /api/public/appointments/:code` → vista enmascarada, sin teléfono
 - `POST /api/public/appointments/lookup` → código + últimos 4 dígitos
-- `POST /api/public/appointments/by-phone` → teléfono completo; solo turnos
-  próximos y datos enmascarados
+- `POST /api/public/appointments/by-phone` → teléfono argentino de 10 dígitos;
+  solo turnos próximos y datos enmascarados
 - `POST /api/public/appointments/:code/cancel` → código + últimos 4 dígitos
 - `POST /api/public/waitlist`
 - `GET /api/public/branding/:kind` → logotipo o marca de agua

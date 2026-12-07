@@ -80,10 +80,11 @@
 - **Contenedor**: si se instala como root se usa UID/GID 1000 y se ajusta el
   volumen; no se ejecuta la app como root.
 - **Búsqueda por teléfono**: además del código, el paciente puede buscar turnos
-  próximos con el teléfono usado al reservar. La respuesta es una lista con
-  código, fecha, hora, profesional y estado, con nombre enmascarado y sin
-  teléfono; rate limit. Es un factor de recuperación, no una autenticación
-  fuerte: para producción evaluar OTP o atención presencial.
+  próximos con el teléfono usado al reservar. Normaliza `+54`, prefijo nacional
+  `0`, marcador móvil `9` y separadores; exige 10 dígitos nacionales. La respuesta
+  es una lista con código, fecha, hora, profesional y estado, con nombre
+  enmascarado y sin teléfono; rate limit. Es un factor de recuperación, no una
+  autenticación fuerte: para producción evaluar OTP o atención presencial.
 - **CSRF**: token derivado de la sesión, cookie `agenda_csrf` y header
   `x-csrf-token` en mutaciones admin y logout. Se mantiene SameSite/Origin.
 - **Release**: tag `consultorios-v0.2.0`; publicación desde

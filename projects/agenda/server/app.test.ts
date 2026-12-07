@@ -139,11 +139,11 @@ describe('public booking', () => {
   })
 
   it('finds upcoming appointments by the full phone without exposing the phone', async () => {
-    const created = (await (await book({ start: '10:00' })).json()) as any
+    const created = (await (await book({ start: '10:00', patientPhone: '3515559999' })).json()) as any
     const response = await fetch(`${base}/api/public/appointments/by-phone`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ phone: '555 9999' }),
+      body: JSON.stringify({ phone: '351 555 9999' }),
     })
     expect(response.status).toBe(200)
     const rows = (await response.json()) as any[]
@@ -153,21 +153,60 @@ describe('public booking', () => {
     expect(match.patientName).toBe('Paciente P.')
   })
 
-  it('returns an empty list for an unknown phone and rejects incomplete phones', async () => {
+  it('returns an empty list for an unknown complete phone and rejects incomplete phones', async () => {
     const unknown = await fetch(`${base}/api/public/appointments/by-phone`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ phone: '555 0000' }),
+      body: JSON.stringify({ phone: '3515550000' }),
     })
     expect(unknown.status).toBe(200)
     expect(await unknown.json()).toEqual([])
 
-    const incomplete = await fetch(`${base}/api/public/appointments/by-phone`, {
+    for (const phone of ['123', '4067129', '385406712', '38540671290']) {
+      const incomplete = await fetch(`${base}/api/public/appointments/by-phone`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ phone }),
+      })
+      expect(incomplete.status, phone).toBe(400)
+    }
+  })
+
+  it('finds an Argentine phone stored as +54 from national and formatted input', async () => {
+    const created = (await (await book({ start: '10:00', patientPhone: '+543854067129' })).json()) as any
+    const lookup = async (phone: string) => {
+      const response = await fetch(`${base}/api/public/appointments/by-phone`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ phone }),
+      })
+      expect(response.status).toBe(200)
+      return (await response.json()) as any[]
+    }
+
+    for (const phone of ['3854067129', '+543854067129', '+54 385 406 7129', '385-406-7129', '0385 406 7129', '0054 385 406 7129']) {
+      const rows = await lookup(phone)
+      expect(rows.some((row) => row.code === created.code), phone).toBe(true)
+    }
+
+    const different = await lookup('3854067000')
+    expect(different.some((row) => row.code === created.code)).toBe(false)
+
+    for (const phone of ['4067129', '385406712', '38540671290']) {
+      const response = await fetch(`${base}/api/public/appointments/by-phone`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ phone }),
+      })
+      expect(response.status, phone).toBe(400)
+    }
+
+    const empty = await fetch(`${base}/api/public/appointments/by-phone`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ phone: '123' }),
+      body: JSON.stringify({ phone: '' }),
     })
-    expect(incomplete.status).toBe(400)
+    expect(empty.status).toBe(400)
   })
 
   it('cancels a booking and frees the slot', async () => {

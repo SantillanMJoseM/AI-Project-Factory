@@ -11,8 +11,8 @@
 
 ## Verificado
 
-- 98 tests pasan (`npm test`): lógica, imagen, seed, auth, seguridad, CRUD,
-  migraciones, branding, búsqueda por teléfono y API.
+- 105 tests pasan (`npm test`): lógica, teléfonos, imagen, seed, auth, seguridad,
+  CRUD, migraciones, branding, búsqueda por teléfono y API.
 - `npm run build` pasa (typecheck + Vite).
 - `npm audit --omit=dev` reporta 0 vulnerabilidades.
 - Código de turno de 10 caracteres; consulta y cancelación con últimos 4 dígitos

@@ -11,6 +11,7 @@ import {
   isWithinBlocks,
   weekdayISO,
 } from '../src/shared/logic'
+import { digitsOnly, normalizeArgentinePhone, sameArgentinePhone, ARGENTINE_NATIONAL_LENGTH } from '../src/shared/phone'
 import type { AgendaException, AppointmentStatus, Block } from '../src/shared/types'
 import { BLOCKING_STATUSES } from '../src/shared/types'
 import { LoginLimiter, passwordProblem, verifyPassword, hashPassword, hashToken, csrfToken } from './auth'
@@ -53,13 +54,9 @@ export interface AppOptions {
 
 type Row = Record<string, any>
 
-function normalizePhone(value: string): string {
-  return value.replace(/\D/g, '')
-}
-
 function phoneMatches(stored: string, provided: string): boolean {
-  const a = normalizePhone(stored)
-  const b = normalizePhone(provided)
+  const a = digitsOnly(stored)
+  const b = digitsOnly(provided)
   if (b.length < 4 || a.length < 4) return false
   return a.slice(-4) === b.slice(-4)
 }
@@ -593,9 +590,9 @@ export function createApp(db: Db, options: AppOptions): express.Express {
   })
 
   app.post('/api/public/appointments/by-phone', rateLimitReads, (req, res) => {
-    const phone = normalizePhone(String((req.body ?? {}).phone ?? ''))
-    if (phone.length < 6) {
-      res.status(400).json({ error: 'Ingresá un teléfono válido' })
+    const phone = normalizeArgentinePhone(String((req.body ?? {}).phone ?? ''))
+    if (phone.length !== ARGENTINE_NATIONAL_LENGTH) {
+      res.status(400).json({ error: 'Ingresá un teléfono argentino completo de 10 dígitos' })
       return
     }
     const rows = db
@@ -605,7 +602,7 @@ export function createApp(db: Db, options: AppOptions): express.Express {
       )
       .all(today()) as Row[]
     const matches = rows
-      .filter((row) => normalizePhone(String(row.patientPhone)) === phone)
+      .filter((row) => sameArgentinePhone(String(row.patientPhone), phone))
       .slice(0, 20)
       .map((row) => publicAppointment(row, false))
     res.json(matches)
